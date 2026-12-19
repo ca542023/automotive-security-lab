@@ -17,6 +17,8 @@ that actually pass.
   - `README.md` — background, protocol deep-dive, attack scenarios, defence checklist, mini-TARA, how to run
   - Simulator / PoC / detector code (Python, offline, in-process — no real vehicles)
   - `tests/` — `python3 -m unittest discover -s tests -v`
+- Working paper drafts under [`papers/`](papers/) (e.g. Track 2 PQC UDS 0x29)
+- A private-first patent topic index under [`patents/`](patents/) (claim drafts stay private pre-filing)
 - A **Daily Lab Index** below.
 
 ## Coverage Areas
@@ -30,6 +32,7 @@ that actually pass.
 | **Secure Firmware Attestation** | secure boot, measured boot, SFA over UDS, signature & anti-rollback |
 | **Automotive Ethernet / DoIP / SOME/IP** | DoIP routing activation, SOME/IP-SD, service discovery abuse, fuzzing |
 | **TARA & ISO/SAE 21434** | asset / threat / risk assessment, attack feasibility, UNECE R155 mapping |
+| **Post-Quantum Cryptography (PQC)** | hybrid UDS 0x29 (ECDSA P-256 + ML-DSA-44/65), ML-KEM-768 hybrid key exchange, PQC artifact transport over Classic CAN / CAN-FD / DoIP, cert hash caching, PQC downgrade/DoS |
 | **Expanding** | BLE/UWB digital keys, IVI & telematics, charging (ISO 15118 / OCPP), OTA update security |
 
 ## Repository Structure
@@ -46,6 +49,10 @@ automotive-security-lab/
 │       ├── detect.py          ← detector CLI (where applicable)
 │       ├── <package>/         ← simulator, PKI, PoC, detector modules
 │       └── tests/             ← unit tests (unittest)
+├── papers/
+│   └── automotive-pqc-uds/    ← working paper (Track 2): hybrid PQC UDS 0x29 over CAN-FD/DoIP
+├── patents/
+│   └── README.md              ← research topic index only (claim drafts stay private pre-filing)
 └── projects/                  ← public-safe event & project showcases
     └── autohack-2025/         ← CO-SHOW AutoHack 2025 showcase (categories + K8s CTF architecture)
 ```
@@ -56,11 +63,22 @@ automotive-security-lab/
 |---|---|
 | [CO-SHOW AutoHack 2025](projects/autohack-2025/) | Public-safe showcase of the national automotive hacking & defense competition (BEXCO, Busan, Nov 2025) — preliminary CTF challenge categories (Automotive · Reversing · Pwnable) and the containerized, Kubernetes-orchestrated CTF platform architecture |
 
+## Papers (Drafts)
+
+| Paper | Track | Status |
+|---|---|---|
+| [Post-Quantum Hybrid Authentication for UDS 0x29 over Constrained In-Vehicle Buses](papers/automotive-pqc-uds/) | Track 2 — PQC | Drafting — §1 Introduction & §2 System/Threat Model drafted 2026-12-19 (target: ESCAR Europe / AutoSec / IEEE VNC) |
+
+## Patents
+
+- [Patents index](patents/README.md) — research topic names only. Detailed specifications and claim drafts are kept private until filing to preserve novelty.
+
 ## Daily Lab Index
 
 | Date | Lab | Topic | Focus | Tests |
 |---|---|---|---|---|
 | 2026-12-19 | [UDS 0x29 APCE PKI Auth Lab](labs/2026-12-19-uds-0x29-pki-auth-lab/) | UDS 0x29 Authentication (APCE) — PKI-based diagnostic access control | ISO 14229-1 0x29 · 0x27 vs 0x29 · certificate/role/CRL · PoO flaws · nonce replay · ECU hardening · UDS IDS · mini-TARA | ✅ **114 tests OK** · 7/7 attacks blocked by hardened ECU · 7 detector alerts |
+| 2026-12-19 | [PQC Hybrid UDS 0x29 Lab](labs/2026-12-19-pqc-uds-0x29-hybrid/) | Track 2 — Post-Quantum Hybrid UDS 0x29 (ECDSA P-256 + ML-DSA-44/65 / ML-KEM-768) & in-vehicle bus constraints | FIPS 203/204 sizes · Classic CAN/CAN-FD/DoIP framing & latency · hybrid cert/PoO/KEM (real crypto) · hash-bound cert cache ref (68→1 frame, −57 %) · downgrade/truncation/overflow/stale-cache/id-collision/verify-flood PoCs · 10-rule UDS PQC IDS · mini-TARA | ✅ **212 tests OK** · 6/6 attacks blocked by hardened ECU · 23 IDS alerts across attack traces |
 
 ## Running a lab
 
