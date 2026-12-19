@@ -38,15 +38,23 @@ that actually pass.
 automotive-security-lab/
 ├── README.md                  ← this file + Daily Lab Index
 ├── .gitignore
-└── labs/
-    └── YYYY-MM-DD-<slug>/
-        ├── README.md          ← background · attack path · TARA · mitigations · how to run
-        ├── requirements.txt   ← Python deps of the lab (if any)
-        ├── run_lab.py         ← demo runner (certs → happy path → attacks → detection)
-        ├── detect.py          ← detector CLI (where applicable)
-        ├── <package>/         ← simulator, PKI, PoC, detector modules
-        └── tests/             ← unit tests (unittest)
+├── labs/
+│   └── YYYY-MM-DD-<slug>/
+│       ├── README.md          ← background · attack path · TARA · mitigations · how to run
+│       ├── requirements.txt   ← Python deps of the lab (if any)
+│       ├── run_lab.py         ← demo runner (certs → happy path → attacks → detection)
+│       ├── detect.py          ← detector CLI (where applicable)
+│       ├── <package>/         ← simulator, PKI, PoC, detector modules
+│       └── tests/             ← unit tests (unittest)
+└── projects/                  ← public-safe event & project showcases
+    └── autohack-2025/         ← CO-SHOW AutoHack 2025 showcase (categories + K8s CTF architecture)
 ```
+
+## Projects / Event Showcases
+
+| Project | Description |
+|---|---|
+| [CO-SHOW AutoHack 2025](projects/autohack-2025/) | Public-safe showcase of the national automotive hacking & defense competition (BEXCO, Busan, Nov 2025) — preliminary CTF challenge categories (Automotive · Reversing · Pwnable) and the containerized, Kubernetes-orchestrated CTF platform architecture |
 
 ## Daily Lab Index
 
