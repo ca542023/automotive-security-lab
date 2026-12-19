@@ -1,0 +1,74 @@
+# 🛡️ Automotive Security Lab
+
+> **Automotive Cybersecurity Research · Incident Monitoring · Hands-on Pentest Labs**
+
+A public, daily-updated engineering log: monitor vehicle cybersecurity incidents, CVEs and core vehicle
+security protocols, then turn each one into an **analyze-and-run lab** — threat background, attack path,
+TARA view (ISO/SAE 21434 / UNECE R155), defensive controls, an executable Python simulator, and unit tests
+that actually pass.
+
+**Maintained by:** [@ca542023](https://github.com/ca542023)
+
+---
+
+## What's in here
+
+- One lab per day under [`labs/YYYY-MM-DD-<slug>/`](labs/) — each with:
+  - `README.md` — background, protocol deep-dive, attack scenarios, defence checklist, mini-TARA, how to run
+  - Simulator / PoC / detector code (Python, offline, in-process — no real vehicles)
+  - `tests/` — `python3 -m unittest discover -s tests -v`
+- A **Daily Lab Index** below.
+
+## Coverage Areas
+
+| Area | Topics |
+|---|---|
+| **CAN / CAN-FD** | frame-level attacks (ID spoofing, flooding, bus-off), PHY-layer & sampling-point gaps, CAN IDS |
+| **UDS 0x27 / 0x29** | seed/key weaknesses vs Authentication (APCE / ACR), X.509 chains, role extensions, CRL, nonce handling |
+| **SecOC** | MAC-based authentic frames, freshness counters (FCV), key management |
+| **SHE / HSM** | key injection, key slots, secure boot support, hardware security module boundaries |
+| **Secure Firmware Attestation** | secure boot, measured boot, SFA over UDS, signature & anti-rollback |
+| **Automotive Ethernet / DoIP / SOME/IP** | DoIP routing activation, SOME/IP-SD, service discovery abuse, fuzzing |
+| **TARA & ISO/SAE 21434** | asset / threat / risk assessment, attack feasibility, UNECE R155 mapping |
+| **Expanding** | BLE/UWB digital keys, IVI & telematics, charging (ISO 15118 / OCPP), OTA update security |
+
+## Repository Structure
+
+```
+automotive-security-lab/
+├── README.md                  ← this file + Daily Lab Index
+├── .gitignore
+└── labs/
+    └── YYYY-MM-DD-<slug>/
+        ├── README.md          ← background · attack path · TARA · mitigations · how to run
+        ├── requirements.txt   ← Python deps of the lab (if any)
+        ├── run_lab.py         ← demo runner (certs → happy path → attacks → detection)
+        ├── detect.py          ← detector CLI (where applicable)
+        ├── <package>/         ← simulator, PKI, PoC, detector modules
+        └── tests/             ← unit tests (unittest)
+```
+
+## Daily Lab Index
+
+| Date | Lab | Topic | Focus | Tests |
+|---|---|---|---|---|
+| 2026-12-19 | [UDS 0x29 APCE PKI Auth Lab](labs/2026-12-19-uds-0x29-pki-auth-lab/) | UDS 0x29 Authentication (APCE) — PKI-based diagnostic access control | ISO 14229-1 0x29 · 0x27 vs 0x29 · certificate/role/CRL · PoO flaws · nonce replay · ECU hardening · UDS IDS · mini-TARA | ✅ **114 tests OK** · 7/7 attacks blocked by hardened ECU · 7 detector alerts |
+
+## Running a lab
+
+```bash
+cd labs/<lab-folder>
+python3 -m pip install -r requirements.txt     # when the lab has one
+python3 run_lab.py                             # demo (offline simulator)
+python3 -m unittest discover -s tests -v       # unit tests
+```
+
+Requires Python ≥ 3.10. Everything runs in-process against a virtual bus — no CAN adapter, no vehicle.
+
+## Conventions
+
+- Every lab is **self-contained, offline and reproducible**: simulators, test PKI, virtual buses only.
+- **Responsible use:** all code, scenarios and analyses are for education, research and defensive
+  engineering. Nothing targets real vehicles, real OEM systems or third-party property; threat and
+  vulnerability information is summarised from public sources and referenced per lab.
+- Written in English for portfolio / interview readability.
