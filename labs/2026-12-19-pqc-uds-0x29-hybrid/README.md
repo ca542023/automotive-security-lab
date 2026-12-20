@@ -2,7 +2,7 @@
 
 **Lab ID:** `2026-12-19-pqc-uds-0x29-hybrid` · **Date:** 2026-12-19 · **Track 2 — PQC & security architecture**
 **Scope:** ISO 14229-1 Service 0x29 APCE · hybrid classical + PQC certificates/PoO · Classic CAN / CAN-FD / DoIP transport constraints · offline simulator
-**Status:** ✅ `python3 -m unittest discover -s tests` → **212 tests, OK** · ✅ 6/6 attack PoCs succeed on intentionally vulnerable ECU profiles and are blocked by the hardened ECU · ✅ 10-rule UDS PQC IDS (23 alerts across the attack traces)
+**Status:** ✅ `python3 -m unittest discover -s tests` → **246 tests, OK** (212 from 2026-12-19 + 34 sweep tests added 2026-12-20) · ✅ 6/6 attack PoCs succeed on intentionally vulnerable ECU profiles and are blocked by the hardened ECU · ✅ 10-rule UDS PQC IDS (23 alerts across the attack traces) · ✅ `python3 -m pqcuds.sweep` — bitrate / bus-load / multi-ECU / error-rate sweeps (paper §2.8)
 
 ---
 
@@ -312,8 +312,18 @@ python3 run_lab.py --scenario happy               # real hybrid cert / PoO / KEM
 python3 run_lab.py --scenario attacks             # 6 PoCs, vulnerable vs hardened
 python3 run_lab.py --scenario detect              # IDS alerts
 python3 detect.py                                 # IDS CLI over attack traces (exit 2 if alerts)
-python3 -m unittest discover -s tests -v          # 212 tests
+python3 -m pqcuds.sweep                           # 2026-12-20 sweeps: bitrate, load, multi-ECU, error rate
+python3 -m unittest discover -s tests -v          # 246 tests
 ```
+
+### 2026-12-20 sweep results (selected; full tables in paper §2.8)
+
+| Sweep | Headline result |
+|---|---|
+| Bitrate | CAN-FD 2 M → 8 M (500 k nominal): full cert 85.65 → 51.60 ms (−40 %), cache ref 36.60 → 23.55 ms; ECU verification is the floor (31.05 / 15.55 ms). Classic CAN 125 k cached = 535.66 ms; Classic 1 M cached = 80.56 ms; DoIP 100 M vs 1 G = 31.75 vs 31.19 ms (compute-bound) |
+| Bus load 0–85 % | CAN-FD 2 M cache ref stays ≤ 200 ms at 85 % (113.77 ms); full cert misses at 85 % (285.86 ms); Classic cached crosses 200 ms between 50 % (197.59) and 70 % (318.95) |
+| Multi-ECU (N = 1–16) | 16 ECUs, CAN-FD 2 M: 904.70 ms full vs 352.29 ms cache ref; added bus load 61.16 % vs 23.57 %; Classic saturates from ~8 ECUs; shared-HSM DoIP 508.03 ms vs 42.28 ms parallel |
+| CAN error rate | p_err = 1e-2: latency inflation only +0.53…+1.09 %, but P(any error) = 35.7 % (cache, 44 frames) vs 67.2 % (full, 111 frames) vs 97.6 % (Classic, 370 frames) — frame-count reduction also helps availability |
 
 Requirements: Python ≥ 3.10, `cryptography` ≥ 45 with ML-DSA/ML-KEM support (the lab was
 verified on `cryptography` 50.0.2 built against OpenSSL 4.0.3). ML-KEM-512 is size-modelled
@@ -335,7 +345,8 @@ labs/2026-12-19-pqc-uds-0x29-hybrid/
 │   ├── protocol.py           ← UDS 0x29 APCE state machine (hybrid policy, cache ref, rate limit)
 │   ├── sim.py                ← end-to-end timing matrix, artifact table, verify-flood queue model
 │   ├── attacks.py            ← 6 PoCs (downgrade, truncation, overflow, stale cache, id collision, DoS)
-│   └── detector.py           ← 10-rule UDS PQC IDS
+│   ├── detector.py           ← 10-rule UDS PQC IDS
+│   └── sweep.py              ← 2026-12-20 parameter sweeps (bitrate, bus load, multi-ECU, error rate)
 └── tests/
     ├── test_constants.py     (31)
     ├── test_bus.py           (35)
@@ -344,7 +355,8 @@ labs/2026-12-19-pqc-uds-0x29-hybrid/
     ├── test_protocol.py      (26)
     ├── test_attacks.py       (12)
     ├── test_detector.py      (27)
-    └── test_sim.py           (26)
+    ├── test_sim.py           (26)
+    └── test_sweep.py         (34)
 ```
 
 ---

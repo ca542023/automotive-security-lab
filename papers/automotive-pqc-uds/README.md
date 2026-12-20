@@ -1,12 +1,12 @@
 # Post-Quantum Hybrid Authentication for UDS 0x29 over Constrained In-Vehicle Buses
 
 **Working paper series — Track 2 (Post-Quantum Cryptography & Security Architecture)**
-**Author:** ca542023 · **Started:** 2026-12-19 · **Status:** drafting (Section 1–2 complete)
+**Author:** ca542023 · **Started:** 2026-12-19 · **Status:** drafting (Section 1–2 complete; §2.8 transport/load/multi-ECU/error sweeps added 2026-12-20)
 
 **Target venues:** ESCAR Europe · AutoSec (ACM Workshop on Automotive and Autonomous Vehicle Security) · IEEE VNC
 
 **Companion artifact:** [`labs/2026-12-19-pqc-uds-0x29-hybrid/`](../../labs/2026-12-19-pqc-uds-0x29-hybrid/)
-(`python3 -m unittest discover -s tests` → 212 tests OK · 6 attack PoCs · 10-rule UDS PQC IDS)
+(`python3 -m unittest discover -s tests` → **246 tests OK** (212 from 2026-12-19 + 34 sweep tests from 2026-12-20) · 6 attack PoCs · 10-rule UDS PQC IDS · `python3 -m pqcuds.sweep`)
 
 ---
 
@@ -37,7 +37,7 @@ expands.)*
 | § | Section | File | Status |
 |---|---|---|---|
 | 1 | Introduction — lifecycle vs. quantum threat, harvest-now-decrypt/forge-later, contributions | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-19 |
-| 2 | System & Threat Model — CAN / CAN-FD / ISO-TP / DoIP formalisation, prior work, threat model, requirements, lab benchmark snapshot | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-19 |
+| 2 | System & Threat Model — CAN / CAN-FD / ISO-TP / DoIP formalisation, prior work, threat model, requirements, lab benchmark snapshot, §2.8 bitrate/load/multi-ECU/error sweeps | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-19 · §2.8 added 2026-12-20 |
 | 3 | Hybrid UDS 0x29 APCE Profile — certificate & PoO encoding, policy negotiation, cache reference, classical-first gate, rate limiting | `02-hybrid-uds29-profile.md` | ☐ planned |
 | 4 | Transport & Cache Model — frame count/latency model, design space, cost of caching | `03-transport-and-cache-model.md` | ☐ planned |
 | 5 | Security Analysis — downgrade, truncation, overflow, cache stale/collision, verify flood; IDS mapping | `04-security-analysis.md` | ☐ planned |
@@ -53,6 +53,16 @@ expands.)*
   real hybrid certificates (ECDSA P-256 + ML-DSA-44/65), hybrid PoO, ECDH P-256 + ML-KEM-768
   + HKDF-SHA256 hybrid KEM, transport simulator (Classic CAN / CAN-FD 2 & 5 Mbps / DoIP),
   certificate hash cache model, 6 attack PoCs, 10-rule IDS, 212 unit tests.
+* **2026-12-20** — §2.8 added: four deterministic sweeps (`pqcuds/sweep.py`, 34 new tests →
+  246 total) — (i) bitrate sweep Classic CAN 125 k–1 M, CAN-FD 500 k/1–8 M and 1 M/5–8 M,
+  DoIP 100 M/1 G (full cert 85.65 → 51.60 ms from 2 M → 8 M; cache ref 36.60 → 23.55 ms;
+  DoIP compute-dominated at 31.75 / 15.85 ms); (ii) bus-load sweep 0–85 % (cache ref keeps
+  CAN-FD 2 M under 200 ms at 85 % load: 113.77 ms, full cert misses at 285.86 ms);
+  (iii) multi-ECU N = 1–16 on one shared segment (16 ECUs CAN-FD 2 M: 904.70 ms full vs
+  352.29 ms cache ref; +61.16 % vs +23.57 % added bus load; Classic saturates ≥ 8 ECUs;
+  shared-HSM DoIP 508.03 ms vs 42.28 ms parallel); (iv) CAN frame error-rate sensitivity
+  p_err ≤ 1e-2 (latency inflation ≤ 1.1 %, but P(any error) at 1e-2 is 67.2 % full /
+  35.7 % cache on CAN-FD 2 M — frame-count reduction is an availability control too).
 
 ## Artifact citations
 

@@ -57,7 +57,7 @@ def _proof_container_len(alg: str) -> int:
 
 
 def simulate_uds29_exchange(
-    transport_key: str,
+    transport_key: str | None = None,
     cert_alg: str = "ML-DSA-44",
     proof_alg: str | None = None,
     cert_path: str = "full_cert",
@@ -66,11 +66,17 @@ def simulate_uds29_exchange(
     bidirectional: bool = False,
     challenge_response_bytes: int = 5 + 32,
     proof_response_bytes: int = 3,
+    profile: BusProfile | None = None,
 ) -> ExchangeTiming:
-    """End-to-end timing for one APCE authentication over a given transport."""
-    if transport_key not in C.BUS_PROFILES:
-        raise KeyError(f"unknown transport: {transport_key}")
-    profile: BusProfile = C.BUS_PROFILES[transport_key]
+    """End-to-end timing for one APCE authentication over a given transport.
+
+    Pass ``transport_key`` for one of ``constants.BUS_PROFILES`` or a custom
+    ``profile`` (used by the 2026-12-20 bitrate / load / error-rate sweeps).
+    """
+    if profile is None:
+        if transport_key not in C.BUS_PROFILES:
+            raise KeyError(f"unknown transport: {transport_key}")
+        profile = C.BUS_PROFILES[transport_key]
     if proof_alg is None:
         proof_alg = "classical" if cert_alg == "classical" else cert_alg
 

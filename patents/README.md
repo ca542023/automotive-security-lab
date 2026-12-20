@@ -7,3 +7,4 @@
 | Date | Track | Topic (one line) |
 |---|---|---|
 | 2026-12-19 | Track 2 — PQC | Hybrid post-quantum UDS 0x29 diagnostic authentication with transport-constraint-aware credential handling |
+| 2026-12-20 | Track 1 — Automotive AI Security | Deterministic vehicle-control gateway for in-vehicle LLM agent tool calls: manifest pinning, provenance taint, sender-authenticated vehicle state, parameter-bound single-use confirmation, perception veto, rate budget and hash-chained audit |

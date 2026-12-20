@@ -1,0 +1,83 @@
+# Model Proposes, Code Decides: A Deterministic Policy Gateway for Vehicle-Control Tool Calls by In-Vehicle LLM Agents
+
+**Working paper series — Track 1 (Automotive Domain AI Security)**
+**Author:** ca542023 · **Started:** 2026-12-20 · **Status:** drafting (Section 1–2 complete)
+
+**Target venues:** IEEE S&P · ACM CCS · USENIX Security · NDSS (top-tier security); VehicleSec · escar Europe · AutoSec · IEEE VNC (automotive security)
+
+**Companion artifact:** [`labs/2026-12-20-ai-agent-vehicle-gateway/`](../../labs/2026-12-20-ai-agent-vehicle-gateway/)
+(`python3 -m unittest discover -s tests` → **196 tests OK** · 9 attack PoCs · 20-rule AI-gateway IDS · 24 healthy baseline checks)
+
+---
+
+## Abstract (draft)
+
+Large language model (LLM) assistants in vehicles are acquiring tool-calling agency: they read
+messages, summarise navigation feeds and diagnostic trouble codes, interpret camera OCR and
+invoke functions that change physical vehicle state (door locks, windows, trunk, navigation,
+telephony, diagnostics, longitudinal motion). The same context window mixes trusted driver
+requests with untrusted external text, so indirect prompt injection becomes a confused-deputy
+attack with physical consequences. Recent measurements show the model cannot be the defence:
+frontier models still commit False-Execute errors in vehicle command authorisation (BMW
+2026 benchmark), physical signs hijack vision-language driving agents with ≥87 % success
+(CHAI, IEEE SaTML 2026), and third-party plugins and MCP servers amplify injection.
+
+This paper studies the boundary between an in-vehicle LLM agent and vehicle-control tools and
+proposes a **deterministic, model-independent policy gateway** embodying one rule: the model
+proposes; code decides. The gateway (i) pins SHA-256 digests of tool manifests and re-derives
+capability from a gateway-side registry, (ii) propagates provenance taint from untrusted content
+segments — including invisible Unicode-tag payloads (U+E0000–U+E007F) — to structured proposals
+and blocks state-changing actions from tainted origins, (iii) accepts vehicle state only from a
+sender-authenticated body-controller channel with a 500 ms freshness bound, rejecting bus
+frames even with valid checksums, (iv) never delegates diagnostic-write or actuation
+capabilities to the agent identity and enforces kernel-level CAN/UDS isolation, (v) issues
+driver confirmation tokens with HMAC-SHA256 bound to confirmation id, action, canonical
+parameters, vehicle-state hash, role and expiry, single-use and invalidated by any change,
+(vi) places an independent sensor-consensus veto on driving proposals, and (vii) bounds
+excessive agency with a per-request action cap, token bucket and circuit breaker, while
+recording every proposal and verdict in a SHA-256 hash-chained audit ledger with a 20-rule
+IDS. An offline, reproducible pure-Python artifact shows all nine attack PoCs succeed
+(9/9) on a minimal-drop vulnerable profile and are blocked (9/9) by the hardened gateway,
+24/24 benign operations behave as intended, and policy evaluation takes ≈ 15 µs per
+proposal (pure-Python reference; p99 ≤ 25 µs).
+
+---
+
+## Table of contents & progress
+
+| § | Section | File | Status |
+|---|---|---|---|
+| 1 | Introduction — agentic vehicles, why prompt-injection defence cannot live inside the model, contributions | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
+| 2 | System & Threat Model — architecture, capability tiers, adversary capabilities, requirements, prior-work comparison, lab benchmark snapshot, ISO/SAE 21434 · R155 mapping | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
+| 3 | Deterministic Control Gateway — check pipeline, provenance taint algebra, confirmation token construction, state channel, rate budget, audit ledger | `02-gateway-design.md` | ☐ planned |
+| 4 | Attack Analysis — 9 PoCs, minimal-drop methodology, per-attack trace walkthrough | `03-attack-analysis.md` | ☐ planned |
+| 5 | Detection — 20-rule AI-gateway IDS, alert mapping, clean-traffic false-positive study | `04-detection.md` | ☐ planned |
+| 6 | Evaluation — latency/throughput on embedded targets, confirmation UX study, LLM susceptibility calibration | `05-evaluation.md` | ☐ planned |
+| 7 | Standardisation — ISO/SAE 21434, UNECE R155 Annex 5, ISO 24089 OTA, UDS 0x29 identity separation | `06-standardisation.md` | ☐ planned |
+| 8 | Conclusion & Future Work — A2A multi-agent cascades, perception-layer trust, formal verification | `07-conclusion.md` | ☐ planned |
+
+---
+
+## Contribution log
+
+* **2026-12-20** — Sections 1–2 drafted. Lab `2026-12-20-ai-agent-vehicle-gateway` published:
+  deterministic ControlGateway (manifest pin, schema, capability delegation, provenance taint,
+  role/auth, BCM trusted state + 500 ms freshness, vehicle-state policy, perception sensor
+  veto, parameter-bound single-use confirmation HMAC, request cap / token bucket / circuit
+  breaker, SHA-256 hash-chained audit ledger), invisible-Unicode sanitizer, gullible-agent
+  behavioural model, virtual CAN bus / body controller / memory / diagnostic ECU, 9 attack
+  PoCs (9/9 vulnerable success, 9/9 hardened block), 24/24 healthy baseline checks, 20-rule
+  IDS (53 alerts over 18 traces), 196 unit tests, gateway latency micro-benchmark
+  (~14.6–14.8 µs mean, p99 20–25 µs).
+
+## Artifact citations
+
+When citing this work before publication:
+
+```
+ca542023, "Model Proposes, Code Decides: A Deterministic Policy Gateway for Vehicle-Control
+Tool Calls by In-Vehicle LLM Agents," working paper, 2026. Artifact:
+labs/2026-12-20-ai-agent-vehicle-gateway, github.com/ca542023/automotive-security-lab
+```
+
+See `01-introduction-and-threat-model.md` §7 for the reference list.

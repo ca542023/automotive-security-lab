@@ -341,6 +341,138 @@ six attacks succeeds only against an ECU profile that relaxes exactly one of the
 and all six are blocked by the hardened profile with a defined NRC (`0x55`, `0x13`, `0x13`,
 `0x57`, `0x52`, or rate-limit / deadline protection).
 
+## 2.8 Transport parameter sweeps and error sensitivity (2026-12-20 update)
+
+This subsection extends the benchmark snapshot with four deterministic sweeps run by
+`pqcuds/sweep.py` (`python3 -m pqcuds.sweep`) on 2026-12-20; all figures use ML-DSA-44
+and the AURIX-class 300 MHz ECU model of §2.5. The artifact test suite grew from 212 to
+**246 tests** (34 new sweep tests) with the 2026-12-19 tests unchanged and passing.
+
+### 2.8.1 Bitrate sweep — where the transport stops mattering
+
+Default background load (30 % CAN/FD, 10 % DoIP); full hybrid certificate is infeasible on
+every Classic CAN bitrate (4,174 B > 4,095 B ISO-TP limit), so only the 13-byte cache
+reference path is feasible there.
+
+**Table 3 — End-to-end hybrid UDS 0x29 authentication across bitrates (ML-DSA-44)**
+
+| Transport profile | Cert path | Frames | Wire ms | +background ms | ECU ms | End-to-end ms | ≤200 ms? |
+|---|---|---:|---:|---:|---:|---:|:---:|
+| Classic CAN 125 kbps | cache ref | 370 | 364.08 | 520.11 | 15.55 | **535.66** | ✗ |
+| Classic CAN 250 kbps | cache ref | 370 | 182.04 | 260.06 | 15.55 | 275.61 | ✗ |
+| Classic CAN 500 kbps | cache ref | 370 | 91.02 | 130.03 | 15.55 | 145.58 | ✓ |
+| Classic CAN 1 Mbps | cache ref | 370 | 45.51 | 65.01 | 15.55 | 80.56 | ✓ |
+| CAN-FD 500 k / 1 M | full cert | 111 | 70.01 | 100.01 | 31.05 | 131.06 | ✓ |
+| CAN-FD 500 k / 1 M | cache ref | 44 | 26.91 | 38.45 | 15.55 | 54.00 | ✓ |
+| CAN-FD 500 k / 2 M | full cert | 111 | 38.22 | 54.60 | 31.05 | 85.65 | ✓ |
+| CAN-FD 500 k / 2 M | cache ref | 44 | 14.73 | 21.05 | 15.55 | 36.60 | ✓ |
+| CAN-FD 500 k / 5 M | full cert | 111 | 19.15 | 27.36 | 31.05 | 58.41 | ✓ |
+| CAN-FD 500 k / 5 M | cache ref | 44 | 7.42 | 10.61 | 15.55 | 26.16 | ✓ |
+| CAN-FD 500 k / 8 M | full cert | 111 | 14.38 | 20.55 | 31.05 | 51.60 | ✓ |
+| CAN-FD 500 k / 8 M | cache ref | 44 | 5.60 | 8.00 | 15.55 | 23.55 | ✓ |
+| CAN-FD 1 M / 5 M | full cert | 111 | 15.93 | 22.76 | 31.05 | 53.81 | ✓ |
+| CAN-FD 1 M / 5 M | cache ref | 44 | 6.15 | 8.78 | 15.55 | 24.33 | ✓ |
+| CAN-FD 1 M / 8 M | full cert | 111 | 11.16 | 15.95 | 31.05 | 47.00 | ✓ |
+| CAN-FD 1 M / 8 M | cache ref | 44 | 4.32 | 6.17 | 15.55 | 21.72 | ✓ |
+| DoIP 100BASE-TX | full cert | 7 | 0.63 | 0.70 | 31.05 | 31.75 | ✓ |
+| DoIP 100BASE-TX | cache ref | 5 | 0.27 | 0.30 | 15.55 | 15.85 | ✓ |
+| DoIP 1000BASE-T | full cert | 7 | 0.13 | 0.14 | 31.05 | 31.19 | ✓ |
+| DoIP 1000BASE-T | cache ref | 5 | 0.07 | 0.08 | 15.55 | 15.63 | ✓ |
+
+*Observations.*
+
+1. **Amdahl limit on bitrate.** Raising CAN-FD data phase from 2 M to 8 M (500 k nominal)
+   saves 34.05 ms on the full certificate (−40 %, 85.65 → 51.60 ms) and 13.05 ms with the
+   cache reference (−36 %, 36.60 → 23.55 ms); the e2e floor is the ECU verification
+   (31.05 ms full / 15.55 ms cache). Beyond 5 M the returns are modest: 5 M → 8 M buys
+   only 6.81 ms (full) / 2.61 ms (cache). Raising the nominal phase to 1 M saves a further
+   4.60 ms (full) / 1.83 ms (cache) at 5 M data.
+2. **Classic CAN remains transport-bound.** Even at 1 Mbps, 370 frames yield 80.56 ms —
+   worse than the 85.65 ms CAN-FD 2 M full-certificate exchange while still being unable
+   to carry the certificate. The cache reference is what makes Classic CAN viable at all
+   (145.58 ms at 500 kbps); below 250 kbps it misses a 200 ms automation budget (275.61 ms).
+3. **DoIP is compute-dominated.** 100BASE-TX → 1000BASE-T changes end-to-end time by
+   0.56 ms (full) / 0.22 ms (cache); the remaining 31.19 / 15.63 ms is ML-DSA verification.
+   This is precisely why the verification-flood PoC is effective on DoIP.
+
+### 2.8.2 Bus-load sweep — headroom of the cache reference
+
+**Table 4 — End-to-end ms vs background bus load (ML-DSA-44)**
+
+| Load | Classic 500 k cache | CAN-FD 2 M full | CAN-FD 2 M cache | CAN-FD 5 M full | CAN-FD 5 M cache | DoIP full | DoIP cache |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 % | 106.57 | 69.27 | 30.28 | 50.20 | 22.97 | 31.68 | 15.82 |
+| 10 % | 116.68 | 73.52 | 31.92 | 52.33 | 23.80 | 31.75 | 15.85 |
+| 30 % | 145.58 | 85.65 | 36.60 | 58.41 | 26.16 | 31.95 | 15.94 |
+| 50 % | 197.59 | 107.49 | 45.02 | 69.35 | 30.40 | 32.31 | 16.09 |
+| 70 % | **318.95** | 158.46 | 64.66 | 94.89 | 40.30 | 33.16 | 16.46 |
+| 85 % | **622.35** | **285.86** | 113.77 | 158.73 | 65.05 | 35.26 | 17.37 |
+
+Bold = misses a 200 ms automation latency budget. With contention derating
+`T_wire / (1 − ρ_bg)`, the cache reference stays under 200 ms at CAN-FD 2 M even at 85 %
+bus load (113.77 ms), while the full-certificate exchange crosses the budget between
+70 % and 85 % (158.46 → 285.86 ms). On Classic CAN the cached exchange crosses 200 ms
+between 50 % and 70 % load (197.59 → 318.95 ms). DoIP is essentially load-insensitive
+(< 3.5 ms spread across 0–85 %).
+
+### 2.8.3 Multi-ECU concurrent authentication
+
+N ECUs behind one shared diagnostic segment authenticate at t = 0; the bus is FIFO
+serialised using each session's contention-derated time, and verification is either
+parallel per ECU (each ECU's MCU) or serialised on a shared HSM. "Added load" is the raw
+wire time of N sessions over a 1 s window.
+
+**Table 5 — Last-session completion time (ms) for N concurrent ECUs (ML-DSA-44)**
+
+| Transport / path | N=1 | N=2 | N=4 | N=8 | N=16 | Added bus load at N=16 | Shared-HSM at N=16 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Classic 500 k / cache | 145.58 | 275.61 | 535.66 | 1,055.78 | 2,096.01 | 145.63 % ⚠ saturated | 2,329.26 |
+| CAN-FD 2 M / full cert | 85.65 | 140.26 | 249.46 | 467.87 | 904.70 | 61.16 % | 1,370.45 |
+| CAN-FD 2 M / cache ref | 36.60 | 57.64 | 99.74 | 183.92 | 352.29 | 23.57 % | 585.54 |
+| CAN-FD 5 M / cache ref | 26.16 | 36.76 | 57.97 | 100.40 | 185.25 | 11.88 % | 418.50 |
+| DoIP 100 M / full cert | 31.75 | 32.45 | 33.86 | 36.66 | 42.28 | 1.01 % | 508.03 |
+| DoIP 100 M / cache ref | 15.85 | 16.16 | 16.76 | 17.97 | 20.40 | 0.44 % | 253.65 |
+
+*Observations.*
+
+1. **P2Server deadline (5,000 ms) holds in every case**, but the safety margin differs by
+   two orders of magnitude: at 16 ECUs, CAN-FD 2 M full certificate takes 904.70 ms and
+   consumes 61.16 % of the 1 s window on top of 30 % background (91.2 % total bus load);
+   the cache reference reduces added load 2.6× (23.57 %) and bus time 2.6× (352.29 ms).
+2. **Classic CAN saturates** from ~8 ECUs upward (72.82 % + 30 % background > 100 %),
+   confirming that a fleet/workshop batch-authentication burst is not feasible on Classic CAN
+   without cache references and scheduling (e.g. paced sessions).
+3. **Shared HSM is the next bottleneck.** If 16 ECUs share one HSM, DoIP completion rises to
+   508.03 ms (vs 42.28 ms with per-ECU verification); 253.65 ms with the cache reference.
+   This motivates per-ECU verification (or cached certificate path) for fleet workflows.
+
+### 2.8.4 CAN error-rate and retransmission sensitivity
+
+First-order model: every frame fails independently with probability `p_err`; the affected
+frame is retransmitted, and each error adds a 25-bit error-flag/delimiter recovery at the
+500 kbps nominal phase (0.05 ms). Expected retransmissions per exchange `= N·p/(1−p)`;
+effective wire time `= T_wire/(1−p) + retrans·0.05 ms`. Burst errors, error counters and
+bus-off are not modelled (a threat we return to in §8).
+
+**Table 6 — Latency inflation vs frame error rate (ML-DSA-44, default background load)**
+
+| Transport / path | Frames | p_err = 1e-4 | p_err = 1e-3 | p_err = 1e-2 | P(any error) at 1e-2 |
+|---|---:|---:|---:|---:|---:|
+| Classic 500 k / cache ref | 370 | 145.59 (+0.01 %) | 145.74 (+0.11 %) | 147.16 (+1.09 %) | 97.57 % |
+| CAN-FD 2 M / full cert | 111 | 85.66 (+0.01 %) | 85.72 (+0.07 %) | 86.28 (+0.74 %) | 67.23 % |
+| CAN-FD 2 M / cache ref | 44 | 36.60 (+0.01 %) | 36.62 (+0.07 %) | 36.84 (+0.67 %) | 35.74 % |
+| CAN-FD 5 M / full cert | 111 | 58.41 (+0.01 %) | 58.45 (+0.06 %) | 58.77 (+0.61 %) | 67.23 % |
+| CAN-FD 5 M / cache ref | 44 | 26.16 (+0.01 %) | 26.17 (+0.05 %) | 26.30 (+0.53 %) | 35.74 % |
+
+*Observations.* Latency is remarkably robust — inflation stays ≤ 1.1 % even at a 1 % frame
+error rate — because one retransmitted frame (0.18–0.35 ms) is small against a 15–146 ms
+exchange. The real risk at high error rates is **availability**, not deadline: at p = 1e-2
+the probability of at least one error in a full-certificate exchange is 67.2 % (97.6 % for
+the 370-frame Classic CAN cached exchange), and repeated errors advance an ECU's transmit
+error counter toward error-passive. The cache reference helps here too: it cuts the frame
+count from 111 to 44 (CAN-FD 2 M), reducing P(any error) from 67.2 % to 35.7 % at p = 1e-2.
+A burst-error / bus-off simulation is left for future work (§8).
+
 ---
 
 ## 7. References (Sections 1–2)

@@ -33,6 +33,7 @@ that actually pass.
 | **Automotive Ethernet / DoIP / SOME/IP** | DoIP routing activation, SOME/IP-SD, service discovery abuse, fuzzing |
 | **TARA & ISO/SAE 21434** | asset / threat / risk assessment, attack feasibility, UNECE R155 mapping |
 | **Post-Quantum Cryptography (PQC)** | hybrid UDS 0x29 (ECDSA P-256 + ML-DSA-44/65), ML-KEM-768 hybrid key exchange, PQC artifact transport over Classic CAN / CAN-FD / DoIP, cert hash caching, PQC downgrade/DoS |
+| **Automotive AI Security** | in-vehicle LLM/VLM agents · indirect prompt injection & Unicode-tag smuggling · tool-manifest pinning · provenance taint · sender-authenticated BCM state · parameter-bound single-use confirmation · perception sensor-consensus veto · deterministic gateway & IDS |
 | **Expanding** | BLE/UWB digital keys, IVI & telematics, charging (ISO 15118 / OCPP), OTA update security |
 
 ## Repository Structure
@@ -50,7 +51,8 @@ automotive-security-lab/
 │       ├── <package>/         ← simulator, PKI, PoC, detector modules
 │       └── tests/             ← unit tests (unittest)
 ├── papers/
-│   └── automotive-pqc-uds/    ← working paper (Track 2): hybrid PQC UDS 0x29 over CAN-FD/DoIP
+│   ├── automotive-pqc-uds/    ← working paper (Track 2): hybrid PQC UDS 0x29 over CAN-FD/DoIP
+│   └── automotive-ai-security/ ← working paper (Track 1): deterministic gateway for in-vehicle LLM agent tool calls
 ├── patents/
 │   └── README.md              ← research topic index only (claim drafts stay private pre-filing)
 └── projects/                  ← public-safe event & project showcases
@@ -67,7 +69,8 @@ automotive-security-lab/
 
 | Paper | Track | Status |
 |---|---|---|
-| [Post-Quantum Hybrid Authentication for UDS 0x29 over Constrained In-Vehicle Buses](papers/automotive-pqc-uds/) | Track 2 — PQC | Drafting — §1 Introduction & §2 System/Threat Model drafted 2026-12-19 (target: ESCAR Europe / AutoSec / IEEE VNC) |
+| [Model Proposes, Code Decides: A Deterministic Policy Gateway for Vehicle-Control Tool Calls by In-Vehicle LLM Agents](papers/automotive-ai-security/) | Track 1 — Automotive AI Security | Drafting — §1 Introduction & §2 System/Threat Model drafted 2026-12-20 (target: IEEE S&P / ACM CCS / USENIX Security / NDSS; VehicleSec / escar Europe) |
+| [Post-Quantum Hybrid Authentication for UDS 0x29 over Constrained In-Vehicle Buses](papers/automotive-pqc-uds/) | Track 2 — PQC | Drafting — §1–2 drafted 2026-12-19; §2.8 bitrate / bus-load / multi-ECU / error-rate sweeps added 2026-12-20 (target: ESCAR Europe / AutoSec / IEEE VNC) |
 
 ## Patents
 
@@ -77,8 +80,9 @@ automotive-security-lab/
 
 | Date | Lab | Topic | Focus | Tests |
 |---|---|---|---|---|
+| 2026-12-20 | [AI Agent Vehicle-Control Gateway Lab](labs/2026-12-20-ai-agent-vehicle-gateway/) | Track 1 — In-vehicle LLM agent ↔ vehicle-control tool gateway: indirect prompt injection · provenance taint · manifest pinning · trusted BCM state · parameter-bound confirmation · perception veto · rate budget | invisible-Unicode-tag SMS injection · POI-feed injection · tool-manifest rug-pull · DTC-log→UDS escalation · forged state frame · confirmation param swap/replay · cross-session memory poisoning · OCR/sensor conflict · proposal flood · 12-check deterministic ControlGateway · parameter-bound single-use HMAC confirmation · SHA-256 hash-chained audit ledger · kernel isolation · 20-rule AI-gateway IDS · ISO/SAE 21434 & R155 TARA | ✅ **196 tests OK** · 9/9 attacks succeed vulnerable / 9/9 blocked hardened · 24/24 healthy baseline · 53 IDS alerts · gateway policy eval ≈14.7 µs mean (pure-Python ref) |
 | 2026-12-19 | [UDS 0x29 APCE PKI Auth Lab](labs/2026-12-19-uds-0x29-pki-auth-lab/) | UDS 0x29 Authentication (APCE) — PKI-based diagnostic access control | ISO 14229-1 0x29 · 0x27 vs 0x29 · certificate/role/CRL · PoO flaws · nonce replay · ECU hardening · UDS IDS · mini-TARA | ✅ **114 tests OK** · 7/7 attacks blocked by hardened ECU · 7 detector alerts |
-| 2026-12-19 | [PQC Hybrid UDS 0x29 Lab](labs/2026-12-19-pqc-uds-0x29-hybrid/) | Track 2 — Post-Quantum Hybrid UDS 0x29 (ECDSA P-256 + ML-DSA-44/65 / ML-KEM-768) & in-vehicle bus constraints | FIPS 203/204 sizes · Classic CAN/CAN-FD/DoIP framing & latency · hybrid cert/PoO/KEM (real crypto) · hash-bound cert cache ref (68→1 frame, −57 %) · downgrade/truncation/overflow/stale-cache/id-collision/verify-flood PoCs · 10-rule UDS PQC IDS · mini-TARA | ✅ **212 tests OK** · 6/6 attacks blocked by hardened ECU · 23 IDS alerts across attack traces |
+| 2026-12-19 | [PQC Hybrid UDS 0x29 Lab](labs/2026-12-19-pqc-uds-0x29-hybrid/) | Track 2 — Post-Quantum Hybrid UDS 0x29 (ECDSA P-256 + ML-DSA-44/65 / ML-KEM-768) & in-vehicle bus constraints | FIPS 203/204 sizes · Classic CAN/CAN-FD/DoIP framing & latency · hybrid cert/PoO/KEM (real crypto) · hash-bound cert cache ref (68→1 frame, −57 %) · downgrade/truncation/overflow/stale-cache/id-collision/verify-flood PoCs · 10-rule UDS PQC IDS · mini-TARA · 2026-12-20 bitrate/load/multi-ECU/error sweeps | ✅ **246 tests OK** (212 + 34 sweep tests, 2026-12-20) · 6/6 attacks blocked by hardened ECU · 23 IDS alerts across attack traces |
 
 ## Running a lab
 
