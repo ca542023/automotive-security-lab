@@ -463,3 +463,19 @@ blocked by the hardened profile with a defined reason code; the benign baseline 
 **Companion artifacts from this repository**
 * `labs/2026-12-19-uds-0x29-pki-auth-lab/` — UDS 0x29 APCE PKI authentication (114 tests).
 * `labs/2026-12-19-pqc-uds-0x29-hybrid/` — Post-Quantum Hybrid UDS 0x29 and in-vehicle bus constraints (246 tests); paper `papers/automotive-pqc-uds/`.
+
+### 2.8 Parameter Sweep: Rate Budget, Circuit Breaker & Policy Latency (Added 2026-12-21)
+
+Using `aigateway/sweep.py` (`tests/test_sweep.py`, total 198 tests OK), we swept token-bucket
+capacity (`cap ∈ {4, 8, 16}`) and circuit-breaker thresholds (`cb ∈ {4, 8, 16, 32}`) under a
+200-proposal flood, alongside policy evaluation latency across `n ∈ {500, 1000, 2000}` proposals:
+
+| `cap` | `cb` | Allowed | Rate-Denied | Breaker-Denied | 200-Flood Elapsed |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 4 / 8 / 16 / 32 | 4 | 4 / 8 / 16 / 32 | 192 / 188 / 180 / 164 | 5.02–5.55 ms |
+| 8 | 4 / 8 / 16 / 32 | 8 | 4 / 8 / 16 / 32 | 188 / 184 / 176 / 160 | 4.93–5.03 ms |
+| 16 | 4 / 8 / 16 / 32 | 16 | 4 / 8 / 16 / 32 | 180 / 176 / 168 / 152 | 4.97–5.06 ms |
+
+- **Policy Evaluation Latency (`n = 500 / 1000 / 2000`):** mean `22.67 / 20.75 / 21.00 µs`,
+  p50 `19.48 / 19.39 / 19.62 µs`, p95 `28.08 / 27.48 / 27.47 µs`, p99 `37.73 / 38.17 / 36.40 µs`.
+

@@ -8,3 +8,4 @@
 |---|---|---|
 | 2026-12-19 | Track 2 — PQC | Hybrid post-quantum UDS 0x29 diagnostic authentication with transport-constraint-aware credential handling |
 | 2026-12-20 | Track 1 — Automotive AI Security | Deterministic vehicle-control gateway for in-vehicle LLM agent tool calls: manifest pinning, provenance taint, sender-authenticated vehicle state, parameter-bound single-use confirmation, perception veto, rate budget and hash-chained audit |
+| 2026-12-21 | Track 3 — Automated Red Teaming | Safety-enveloped stateful UDS/ISO-TP red teaming with NRC-feedback FSM inference, minimal reproducer extraction, and closed-loop IDS rule synthesis |
