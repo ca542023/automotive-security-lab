@@ -82,6 +82,22 @@ reproducer extraction, and a 10-rule UDS Red-Team IDS.
 - **UDS Red-Team IDS (`detect.py`):** 0 false positives on clean diagnostic baseline; **9 alerts**
   (7 unique rules) on the vulnerable attack trace (`exit 2`).
 
+### 2.5 Multi-Seed Budget Sweep (Added 2026-12-22)
+
+Using `python3 -m udsredteam.sweep` (`10` seeds per configuration, **25 tests OK**):
+
+| Fuzzer | Budget | Seeds | Mean Vulns (/6) | Max / Min Vulns | Mean States | Mean Runtime |
+|---|---:|---:|---:|---:|---:|---:|
+| `RandomByteFuzzer` | 25 | 10 | 1.0 | max 1 | 1.0 | — |
+| `RandomByteFuzzer` | 100 | 10 | 1.0 | max 1 | 1.0 | — |
+| `RandomByteFuzzer` | 300 | 10 | 1.1 | max 2 | 1.1 | — |
+| `RandomByteFuzzer` | 600 | 10 | 1.1 | max 2 | 1.1 | — |
+| **`StatefulRedTeamFuzzer`** | **24 (avg)** | **10** | **6.0** | **min 6** | **3.0** | **0.194 ms** |
+
+Even at 25× the request budget (`600` vs `24`), stateless random fuzzing stalls at `1.1/6`
+vulnerabilities (max `2`), confirming that NRC-feedback FSM inference is essential for
+reaching session- and seed/key-gated diagnostic states.
+
 ### 2.4 References
 
 1. CVE-2026-54413 (`driftregion/iso14229 <= 0.9.0`, Jun 2026), GitHub Advisory GHSA-36r7-c6f4-gj9g.

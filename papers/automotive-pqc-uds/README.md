@@ -44,6 +44,7 @@ expands.)*
 | 6 | Evaluation — timing matrix across transports, MCU profiles, sensitivity to bus load, attack cost | `05-evaluation.md` | ☐ planned |
 | 7 | Discussion & Standardisation — ISO 14229-1, ISO/SAE 21434, UNECE R155, AUTOSAR DCM, HSM/PQC provisioning | `06-discussion.md` | ☐ planned |
 | 8 | Conclusion & Future Work — OTA/V2X hybrid signatures, ML-KEM-512 vs 768, FN-DSA comparison | `07-conclusion.md` | ☐ planned |
+| 3 (ext) | OTA Composite Dual-Signature & Hybrid SecOC Key Distribution — Lin et al. (USENIX VehicleSec '26) comparison, ECDSA pre-check fast-fail, Table 7–8 benchmarks | [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md) | ✅ drafted 2026-12-22 |
 
 ---
 
@@ -63,6 +64,12 @@ expands.)*
   shared-HSM DoIP 508.03 ms vs 42.28 ms parallel); (iv) CAN frame error-rate sensitivity
   p_err ≤ 1e-2 (latency inflation ≤ 1.1 %, but P(any error) at 1e-2 is 67.2 % full /
   35.7 % cache on CAN-FD 2 M — frame-count reduction is an availability control too).
+* **2026-12-22** — Added [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md)
+  paired with `labs/2026-12-22-pqc-secoc-ota-hybrid` (**11 tests OK**, 5/5 attacks blocked,
+  6 IDS alerts): composite dual-signature binding (`ECDSA P-256 + ML-DSA-65`), ECDSA
+  pre-check fast-fail + sliding-window limiter (`20 → 0` ML-DSA calls under DoS flood),
+  hybrid `ECDH P-256 + ML-KEM-768` SecOC KDC (`2,402 B`), and bus benchmarks (`manifest 3,533 B`:
+  CAN-FD 2M `38.87 ms`, Eth 100M `19.42 ms`, Eth 1G `19.09 ms`).
 
 ## Artifact citations
 
