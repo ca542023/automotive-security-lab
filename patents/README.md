@@ -10,3 +10,4 @@
 | 2026-12-20 | Track 1 — Automotive AI Security | Deterministic vehicle-control gateway for in-vehicle LLM agent tool calls: manifest pinning, provenance taint, sender-authenticated vehicle state, parameter-bound single-use confirmation, perception veto, rate budget and hash-chained audit |
 | 2026-12-21 | Track 3 — Automated Red Teaming | Safety-enveloped stateful UDS/ISO-TP red teaming with NRC-feedback FSM inference, minimal reproducer extraction, and closed-loop IDS rule synthesis |
 | 2026-12-22 | Track 2 — PQC | Composite dual-signature OTA manifest binding with ECDSA pre-check fast-fail DoS shielding and hybrid ML-KEM SecOC epoch key rotation |
+| 2026-12-23 | Track 1 — Automotive AI Security | State-diff persistence audit and ignition-cycle recovery isolation against recovery-aware prompt injection and signed V2X semantic overrides |

@@ -60,6 +60,14 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 
 ## Contribution log
 
+* **2026-12-23** — Companion lab [`labs/2026-12-23-vehicle-ai-persistence-audit/`](../../labs/2026-12-23-vehicle-ai-persistence-audit/) added:
+  extends Track 1 from single-turn prevention to **post-compromise recovery across ignition cycles**
+  (`arXiv:2612.31782`, Hossain & Shayoni, Dec 2026) and **cryptographically signed V2X free-text semantic
+  injections** (Naveed & Li, FINE 2026). Evaluates 8 scenarios (`A1`–`A6` + `V2X-OVR`/`V2X-SUP`) across
+  `S0`–`S4` vs Vehicle Persistence Audit (`PA`): `S1` RHR 100% / 5 dormant fired; `S2` 87.5% (hijacked by `A3`);
+  `S3` 37.5% (blind to `A4` trace laundering); `S4` 25.0% with 100% over-remediation; **`PA` 25.0% RHR
+  (0.0% with early detection), 0.0% over-remediation, 100.0% utility, 0 dormant fired**; 6-rule IDS raises
+  8/8 alerts (0 clean). 15 unit tests OK.
 * **2026-12-20** — Sections 1–2 drafted. Lab `2026-12-20-ai-agent-vehicle-gateway` published:
   deterministic ControlGateway (manifest pin, schema, capability delegation, provenance taint,
   role/auth, BCM trusted state + 500 ms freshness, vehicle-state policy, perception sensor
