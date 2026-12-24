@@ -11,3 +11,4 @@
 | 2026-12-21 | Track 3 — Automated Red Teaming | Safety-enveloped stateful UDS/ISO-TP red teaming with NRC-feedback FSM inference, minimal reproducer extraction, and closed-loop IDS rule synthesis |
 | 2026-12-22 | Track 2 — PQC | Composite dual-signature OTA manifest binding with ECDSA pre-check fast-fail DoS shielding and hybrid ML-KEM SecOC epoch key rotation |
 | 2026-12-23 | Track 1 — Automotive AI Security | State-diff persistence audit and ignition-cycle recovery isolation against recovery-aware prompt injection and signed V2X semantic overrides |
+| 2026-12-24 | Track 3 — Automated Red Teaming | Bounded-memory and ownership-bound SOME/IP, SOME/IP-SD, and DoIP guardrail integrated with stateful Ethernet red teaming |
