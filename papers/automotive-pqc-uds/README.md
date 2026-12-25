@@ -45,6 +45,7 @@ expands.)*
 | 7 | Discussion & Standardisation — ISO 14229-1, ISO/SAE 21434, UNECE R155, AUTOSAR DCM, HSM/PQC provisioning | `06-discussion.md` | ☐ planned |
 | 8 | Conclusion & Future Work — OTA/V2X hybrid signatures, ML-KEM-512 vs 768, FN-DSA comparison | `07-conclusion.md` | ☐ planned |
 | 3 (ext) | OTA Composite Dual-Signature & Hybrid SecOC Key Distribution — Lin et al. (USENIX VehicleSec '26) comparison, ECDSA pre-check fast-fail, Table 7–8 benchmarks | [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md) | ✅ drafted 2026-12-22 |
+| 4 (ext) | Post-Quantum Hybrid V2X (IEEE 1609.2 / 5G NR-V2X PC5) — NDSS'24 / `arXiv:2612.33376` comparison, criticality-gated adaptive hybrid (`HYBRID-ADAPTIVE-FNDSA`), Table 9 density sweep | [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md) | ✅ drafted 2026-12-25 |
 
 ---
 
@@ -64,7 +65,11 @@ expands.)*
   shared-HSM DoIP 508.03 ms vs 42.28 ms parallel); (iv) CAN frame error-rate sensitivity
   p_err ≤ 1e-2 (latency inflation ≤ 1.1 %, but P(any error) at 1e-2 is 67.2 % full /
   35.7 % cache on CAN-FD 2 M — frame-count reduction is an availability control too).
-* **2026-12-22** — Added [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md)
+* **2026-12-25** — Added [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md)
+  paired with `labs/2026-12-25-pqc-v2x-1609-2-bsm-hybrid` (**13 tests OK**, 5/5 attacks blocked,
+  10 IDS alerts): criticality-gated adaptive hybrid V2X (`HYBRID-ADAPTIVE-FNDSA`, 622.9 B avg,
+  100% PQC coverage on critical/RSU frames vs 0% classical/CA-only, 5× PRR over full-cert
+  FN-DSA-512 at N=75), 5 attack PoCs, and 7-rule V2X PQC IDS.
   paired with `labs/2026-12-22-pqc-secoc-ota-hybrid` (**11 tests OK**, 5/5 attacks blocked,
   6 IDS alerts): composite dual-signature binding (`ECDSA P-256 + ML-DSA-65`), ECDSA
   pre-check fast-fail + sliding-window limiter (`20 → 0` ML-DSA calls under DoS flood),
