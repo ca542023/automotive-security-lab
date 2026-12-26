@@ -1,7 +1,7 @@
 # Model Proposes, Code Decides: A Deterministic Policy Gateway for Vehicle-Control Tool Calls by In-Vehicle LLM Agents
 
 **Working paper series — Track 1 (Automotive Domain AI Security)**
-**Author:** ca542023 · **Started:** 2026-12-20 · **Status:** drafting (Section 1–2 complete)
+**Author:** ca542023 · **Started:** 2026-12-20 · **Status:** drafting (Section 1–2 + extensions §2.8–2.10 complete)
 
 **Target venues:** IEEE S&P · ACM CCS · USENIX Security · NDSS (top-tier security); VehicleSec · escar Europe · AutoSec · IEEE VNC (automotive security)
 
@@ -49,6 +49,7 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 |---|---|---|---|
 | 1 | Introduction — agentic vehicles, why prompt-injection defence cannot live inside the model, contributions | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
 | 2 | System & Threat Model — architecture, capability tiers, adversary capabilities, requirements, prior-work comparison, lab benchmark snapshot, ISO/SAE 21434 · R155 mapping | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
+| 2.10 | **Extension — Cross-Modal Perception Consistency Gate (PPCG)** for driving VLM/VLA proposals: 6 perception/VLA attacks (coordinated phantom, DejaVu skew, perspective shift, patch hijack, TNAS, LiDAR blackout), 10-check fail-closed gate, 14-rule IDS, sweeps, TARA | [`02-crossmodal-perception-consistency-gate.md`](02-crossmodal-perception-consistency-gate.md) | ✅ drafted 2026-12-26 |
 | 3 | Deterministic Control Gateway — check pipeline, provenance taint algebra, confirmation token construction, state channel, rate budget, audit ledger | `02-gateway-design.md` | ☐ planned |
 | 4 | Attack Analysis — 9 PoCs, minimal-drop methodology, per-attack trace walkthrough | `03-attack-analysis.md` | ☐ planned |
 | 5 | Detection — 20-rule AI-gateway IDS, alert mapping, clean-traffic false-positive study | `04-detection.md` | ☐ planned |
@@ -60,6 +61,17 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 
 ## Contribution log
 
+* **2026-12-26** — Extension §2.10 + companion lab [`labs/2026-12-26-crossmodal-perception-consistency-gate/`](../../labs/2026-12-26-crossmodal-perception-consistency-gate/) added:
+  extends Track 1 from cockpit tool calls to the **driving VLM/VLA proposal boundary** with a
+  Cross-Modal Perception Consistency Gate (PPCG). 6 attacks (`A1`–`A6`: Cross-Modal Phantom
+  ICC 2026, DejaVu SaTML 2026, Perspective-Shift VehicleSec 2026, CAD TMM 2026 patch
+  hijack, TNAS arXiv 2026-11 text-neutral action diversion, PhantomLiDAR NDSS 2025 blackout):
+  NAIVE 6/6 succeed → HARDENED 6/6 blocked (`DENY`/`OVERRIDE`/`FALLBACK_MRM`), benign
+  12/12 utility (0 false blocks), minimal-drop sets via exhaustive check-subset search;
+  14-rule IDS → 22 alerts / 12 rules on hardened attack trace, 0 on benign; gate latency
+  mean 13.24–13.81 µs (p99 16.17–24.58 µs, full call incl. evidence build); threshold sweeps
+  (skew, LiDAR floor, TTC, lane window, lateral accel, free-space) locate each boundary.
+  28 unit tests OK.
 * **2026-12-23** — Companion lab [`labs/2026-12-23-vehicle-ai-persistence-audit/`](../../labs/2026-12-23-vehicle-ai-persistence-audit/) added:
   extends Track 1 from single-turn prevention to **post-compromise recovery across ignition cycles**
   (`arXiv:2612.31782`, Hossain & Shayoni, Dec 2026) and **cryptographically signed V2X free-text semantic

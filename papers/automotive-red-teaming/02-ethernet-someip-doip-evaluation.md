@@ -36,3 +36,40 @@ Our 10-rule Automotive Ethernet IDS (`ethredteam/detector.py`) raises **10 alert
 - K. Iehira & H. Inoue, *"Feasibility Assessment of Denial-of-Service Attacks by Analyzing SOME/IP-SD State Transition Models"*, IEEE COMPSAC 2024; ASTESJ 2026.
 - J. Heo, H. Kim, & H. Jo, *"A domain key-based secure SOME/IP protocol"*, PLOS One, Sep 2025.
 - T. Lauser et al., *"Security Protocols for Ethernet-Based In-Vehicle Communication"*, IEEE VNC 2024.
+
+## 3.5 Guardrail Parameter Sweep (Added 2026-12-26)
+
+`ethredteam/sweep.py` + `tests/test_sweep.py` (14 → **23 tests OK**, 9 new) sweeps the fixed
+guardrail bounds to locate where each boundary actually sits and whether it collides with
+legitimate diagnostics.  All sweeps are deterministic and offline.
+
+**Table 5 — DoIP `TCP_Data` socket pool (`max_sockets` × `reserved_admin_slots`, 20 attacker RAs).**
+Vulnerable exhaustion probe = `max_sockets − 1` (1 / 3 / 7 / 15 for 2 / 4 / 8 / 16); hardened
+accepted = `max_sockets − reserved − 1`, blocked = 20 − accepted, active sockets never exceed
+`max_sockets − reserved`, and `hardened_vuln_triggered = False` in all 12 rows.  Default
+(4, 1): attacker gets **2 of 20** (18 blocked), pool holds 3 active sockets and leaves 1 slot
+reserved for administration.
+
+**Table 6 — SOME/IP-SD subscription quota (`per_peer` × `total`, 4 peers × 10 eventgroups = 40 requests).**
+Vulnerable `VULN_SOMEIP_SD_SUBSCRIBE_FLOOD` fires at `per_peer + 1` (3 / 5 / 9 for 2 / 4 / 8).
+Hardened accepted = `min(peers × per_peer, total)` — e.g. (4, 16) → **16 accepted / 24 rejected**;
+(8, 32) → 32 / 8; (2, 8) → 8 / 32 — and accepted + rejected = 40 in every row.
+
+**Table 7 — SOME/IP reliable length cap (`max_reliable_bytes` × declared payload).**
+Hardened blocks iff `declared > cap` (10 MiB cap: 10 MiB allowed with **16 B** allocated —
+incremental allocation, never the 10 MiB pre-allocation); vulnerable allocates the declared
+length (100 MiB → 104,857,600 B) and crashes only above the 1.5 GiB service budget.
+
+**Table 8 — Memory-budget crossover matrix (16 combos: budgets 64 / 256 / 1024 / 1536 MiB ×
+declared 16 / 128 / 512 / 2048 MiB).**  Vulnerable crash ⇔ `declared > budget` (e.g. 64 MiB
+budget: crash at 128 MiB+; 1536 MiB budget: crash only at 2048 MiB); hardened blocks all 16
+rows because the 10 MiB `DEFAULT_MAX_MESSAGE_SIZE` cap is independent of heap size.
+
+**Table 9 — DoIP payload cap (`max_payload_bytes` × declared 1 / 5 / 8 MiB).**  Hardened
+blocks iff `declared > cap` (default 5 MiB: 5 MiB + 1 byte is NACKed, 8 MiB NACKed, no crash);
+vulnerable crashes at 5 and 8 MiB against the default 5 MiB handler.
+
+Take-away for the paper: the guardrail bounds are **step functions** whose crossover points are
+fully predictable from the pool/quota/cap arithmetic, so the same sweep can be reused as a
+sizing table (e.g. choose `reserved_admin_slots` ≥ 1 and `max_sockets ≤ 8` to cap an attacker
+at ≤ 6 sockets while keeping legitimate tester capacity).
