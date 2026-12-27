@@ -19,6 +19,7 @@ class ChannelConfig:
     bytes_per_subchannel_tb: int = 480     # effective TBS capacity per subchannel at MCS 14
     bsm_interval_ms: float = 100.0         # 10 Hz
     base_path_loss_drop: float = 0.30      # PHY fading / half-duplex floor at sparse density
+    per: float = 0.0                       # residual packet error rate (0.0 = pristine channel)
     cert_period_frames: int = 5            # IEEE 1609.2 sends full cert every 5th BSM (0.5 s)
     critical_event_ratio: float = 0.08     # 8% of frames carry EEBL/FCW/high-impact cues
 
@@ -47,6 +48,8 @@ def estimate_metrics(
         cfg = ChannelConfig()
     if vehicle_density < 1:
         raise ValueError("vehicle_density must be >= 1")
+    if not (0.0 <= cfg.per < 1.0):
+        raise ValueError("per must be in [0, 1)")
 
     avg_bytes = average_bsm_bytes(
         scheme_name,
@@ -64,7 +67,7 @@ def estimate_metrics(
 
     # Half-duplex & contention collision probability rises nonlinearly with load.
     p_collision = 1.0 - math.exp(-0.92 * load)
-    prr = (1.0 - cfg.base_path_loss_drop) * (1.0 - p_collision)
+    prr = (1.0 - cfg.base_path_loss_drop) * (1.0 - p_collision) * (1.0 - cfg.per)
     prr = max(0.05, min(0.95, prr))
 
     # Expected inter-reception time with correlated loss burst factor.

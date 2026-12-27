@@ -45,7 +45,7 @@ expands.)*
 | 7 | Discussion & Standardisation — ISO 14229-1, ISO/SAE 21434, UNECE R155, AUTOSAR DCM, HSM/PQC provisioning | `06-discussion.md` | ☐ planned |
 | 8 | Conclusion & Future Work — OTA/V2X hybrid signatures, ML-KEM-512 vs 768, FN-DSA comparison | `07-conclusion.md` | ☐ planned |
 | 3 (ext) | OTA Composite Dual-Signature & Hybrid SecOC Key Distribution — Lin et al. (USENIX VehicleSec '26) comparison, ECDSA pre-check fast-fail, Table 7–8 benchmarks | [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md) | ✅ drafted 2026-12-22 |
-| 4 (ext) | Post-Quantum Hybrid V2X (IEEE 1609.2 / 5G NR-V2X PC5) — NDSS'24 / `arXiv:2612.33376` comparison, criticality-gated adaptive hybrid (`HYBRID-ADAPTIVE-FNDSA`), Table 9 density sweep | [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md) | ✅ drafted 2026-12-25 |
+| 4 (ext) | Post-Quantum Hybrid V2X (IEEE 1609.2 / 5G NR-V2X PC5) — NDSS'24 / `arXiv:2612.33376` comparison, criticality-gated adaptive hybrid (`HYBRID-ADAPTIVE-FNDSA`), Table 9 density sweep, §4.4 parameter sweeps (Tables 10–14: bandwidth, PER, verification budget, criticality ratio, cert rotation) | [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md) | ✅ drafted 2026-12-25 · §4.4 sweeps added 2026-12-27 |
 
 ---
 
@@ -65,6 +65,14 @@ expands.)*
   shared-HSM DoIP 508.03 ms vs 42.28 ms parallel); (iv) CAN frame error-rate sensitivity
   p_err ≤ 1e-2 (latency inflation ≤ 1.1 %, but P(any error) at 1e-2 is 67.2 % full /
   35.7 % cache on CAN-FD 2 M — frame-count reduction is an availability control too).
+* **2026-12-27** — §4.4 added: `pqcv2x/sweep.py` + `tests/test_sweep.py` (13 → **25 tests OK**,
+  12 new) sweep the V2X model (124 rows): (i) density × bandwidth 20/40/80 MHz (adaptive N=75 PRR
+  9.04 % → 25.16 % → 41.97 %); (ii) packet-error-rate term `per` 0–0.10 (PRR scales by `1 − per`;
+  adaptive N=75 25.16 % → 22.64 %, P(≥3 misses) 41.92 % → 46.29 %); (iii) critical-first
+  verification budget 50–500 verif/s (N=75 B=50 → 83.3 % critical coverage; B=100 → 100 % critical /
+  5.8 % routine; one-core CPU load 0.8625 vs 1.425 for full ML-DSA-44); (iv) critical-event ratio
+  0.02–0.30 (adaptive 602.3 → 698.5 B, PRR 26.02 % → 22.22 % at N=75); (v) certificate rotation
+  0.5–5 s (N=75 PRR 25.16 % → 47.40 % at 1 s, 52.25 % at 5 s, revocation latency 0.5 → 5.0 s).
 * **2026-12-25** — Added [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md)
   paired with `labs/2026-12-25-pqc-v2x-1609-2-bsm-hybrid` (**13 tests OK**, 5/5 attacks blocked,
   10 IDS alerts): criticality-gated adaptive hybrid V2X (`HYBRID-ADAPTIVE-FNDSA`, 622.9 B avg,
