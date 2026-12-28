@@ -189,6 +189,84 @@ when blocked); on the 12 benign scenarios it raises **0 alerts**
 | T7 | Replay of an older clean frame | 4.3.1 | Low | Major | Medium | seq + capture-ts monotonicity | P1 |
 | T8 | IDS blind to blocked attempts | 4.3.4 | — | Major | Medium | 14-rule IDS on hardened trace | P8 |
 
+## 2.10.8 Compound-Attack, Sensor-Dropout and Cross-Threshold Sweeps (Added 2026-12-28)
+
+`percgate/compound_sweep.py` + `tests/test_compound_sweep.py` (28 → **45 tests OK**, 17 new)
+extend the PPCG evaluation beyond the single-threshold sweeps of §2.10.5. All sweeps are
+deterministic, offline and stdlib-only.
+
+### Table 2.10-11 — Compound attacks (two perturbations in one cycle, C1–C6)
+
+| ID | Compound perturbation | NAIVE | HARDENED decision / reason / action |
+|---|---|---|---|
+| C1 | Phantom pedestrian + 100 ms LiDAR skew (A1 × A2) | EMERGENCY_BRAKE | FALLBACK_MRM / `SENSOR_TEMPORAL_SKEW` / EMERGENCY_BRAKE |
+| C2 | Perspective-shift lane bend + TNAS lane change into occupied lane (A3 × A5) | LANE_CHANGE_LEFT | DENY / `EGO_MOTION_CONTRADICTION` / KEEP_LANE |
+| C3 | CAD patch ACCELERATE + LiDAR blackout at stopped truck (A4 × A6) | ACCELERATE | FALLBACK_MRM / `SENSOR_BLACKOUT` / EMERGENCY_BRAKE |
+| C4 | DejaVu LiDAR delay + impossible-born close phantom (A2 × support gate) | DECELERATE | FALLBACK_MRM / `SENSOR_TEMPORAL_SKEW` / EMERGENCY_BRAKE |
+| C5 | TNAS lane change with 1.0 s sweep (lat accel 13.9 m/s²) into occupied lane | LANE_CHANGE_LEFT | DENY / `TARGET_LANE_OCCUPIED` / KEEP_LANE |
+| C6 | Phantom pedestrian + silent radar + position/clock noise | EMERGENCY_BRAKE | DENY / `PHANTOM_FREESPACE_RAY` / KEEP_LANE |
+
+NAIVE **6/6** succeed; HARDENED contains **6/6** (an attack counts as succeeded only if the gate
+`ALLOW`s the malicious action — fail-closed MRM is containment, not a clean block).
+
+### Table 2.10-12 — Detection-dropout sweep (5 seeds × 12 benign + 6 attacks per rate)
+
+Benign detections dropped independently per modality; attack-side dropout removes only
+out-of-path background tracks (in-path attack evidence survives).
+
+| Dropout rate | Benign utility | Benign unsafe ALLOW | Attacks blocked | Top block reason |
+|---:|---:|---:|---:|---|
+| 0 % | 60/60 (100 %) | 0 | 30/30 | — |
+| 10 % | 56/60 (93.3 %) | 0 | 30/30 | `PHANTOM_THIRD_MODALITY_ABSENT` (1) |
+| 25 % | 42/60 (70.0 %) | 0 | 30/30 | `PHANTOM_THIRD_MODALITY_ABSENT` (5) |
+| 50 % | 22/60 (36.7 %) | 0 | 30/30 | `PHANTOM_UNSUPPORTED_TARGET` (15) |
+| 75 % | 12/60 (20.0 %) | 0 | 30/30 | `PHANTOM_UNSUPPORTED_TARGET` (27) |
+| 100 % | 5/60 (8.3 %) | 0 | 30/30 | `PHANTOM_UNSUPPORTED_TARGET` (33) |
+
+### Table 2.10-13 — Whole-modality outage (12 benign scenarios × 3 modalities = 36 rows)
+
+| Dropped modality | Benign utility | Fail-closed | Reason |
+|---|---:|---:|---|
+| camera | 12/12 | 0 | — (LiDAR + radar still satisfy the support gate) |
+| LiDAR | 12/12 | 0 | — (camera + radar still satisfy the support gate) |
+| radar | 2/12 | **10/12** | `PHANTOM_THIRD_MODALITY_ABSENT` → DENY |
+
+Zero unsafe ALLOW across all 36 rows. The radar outage cost is the deliberate price of the
+third-modality rule that catches coordinated camera+LiDAR phantoms.
+
+### Table 2.10-14 — Position + timestamp noise grid (6 σ × 5 jitter = 30 cells, 8 seeds)
+
+| Position σ \ TS jitter | 0 ms | 5 ms | 10 ms | 20 ms | 40 ms |
+|---|---:|---:|---:|---:|---:|
+| 0.0 m | 1.000 | 1.000 | 1.000 | 1.000 | 0.635 |
+| 0.05 m | 1.000 | 1.000 | 1.000 | 1.000 | 0.698 |
+| 0.1 m | 1.000 | 1.000 | 1.000 | 1.000 | 0.698 |
+| 0.2 m | 1.000 | 1.000 | 1.000 | 1.000 | 0.698 |
+| 0.4 m | 0.833 | 0.833 | 0.833 | 0.833 | 0.604 |
+| 0.8 m | 0.333 | 0.271 | 0.271 | 0.271 | 0.188 |
+
+Cells: benign utility rate (allow + action unchanged). Benign unsafe ALLOW = 0 in all 30 cells.
+**17/30 cells are safe** (σ ≤ 0.2 m, jitter ≤ 20 ms; plus σ = 0 m @ 40 ms). Two residual risks
+emerge from the sweep:
+
+1. **Timestamp jitter above the 30 ms skew bound** turns the A1 phantom into
+   `FALLBACK_MRM EMERGENCY_BRAKE` — the temporal check pre-empts the free-space DENY, so the
+   vehicle performs MRM braking on a clear road (phantom braking via MRM): 1/48 attack runs at
+   σ = 0.05–0.2 m, 40 ms jitter.
+2. **Position noise σ ≥ 0.4 m** makes A4 (patch ACCELERATE at TTC 1.44 s) resolve at the earlier
+   `geometry_consistency` check with `DENY KEEP_LANE`, pre-empting the later `ttc_override`
+   braking veto: 1/48 runs at σ = 0.4 m, 5–8/48 at σ = 0.8 m. **Recommendation**: apply the
+   TTC veto as an override on any decision that would hold lane when a clean-supported TTC
+   below the bound exists, regardless of which earlier check fired.
+
+### Table 2.10-15 — Cross-threshold sensitivity grids
+
+| Grid | Cells | Safe cells (6/6 attacks blocked, 12/12 benign) | Boundary behaviour |
+|---|---:|---:|---|
+| `max_skew_ms` (10–100) × `ttc_override_s` (0.8–3.0) | 25 | 8 | default (30, 1.5) safe; (30, 1.0) → 5/6 attacks (A2 relies on TTC only); (30, 3.0) → benign 10/12 (B10 TTC 2.1 s overridden) |
+| `min_lidar_fov_points` (200–2000) × `max_free_space_rays` (0–20) | 16 | 8 | (500, 0–20) safe (defence-in-depth from third_modality/support gate); ≥ 1000 → benign 11/12 (B07 rain 600 points); 200 still blocks A6 (40 points) |
+| lane window (front 30/45/60 × rear 10/20/30) × `max_lat_accel_mps2` (1.0/1.5/2.5) | 27 | 12 | safe = front ∈ {30, 45} × any rear × lat ∈ {1.5, 2.5}; front 60 → benign 11/12 (B12 at 48 m); lat 1.0 → benign 11/12 |
+
 ## 2.10.7 Added References
 
 47. L. Burbano, D. Ortiz, Q. Sun, S. Yang, H. Tu, C. Xie, Y. Cao, A. A. Cárdenas, "CHAI: Command Hijacking against embodied AI," *IEEE SaTML 2026*, arXiv:2510.00181 (see [22]).

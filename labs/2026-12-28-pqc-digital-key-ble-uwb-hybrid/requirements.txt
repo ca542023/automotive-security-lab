@@ -1,0 +1,1 @@
+cryptography>=50  # real ML-KEM-768 (FIPS 203) and ML-DSA-44 (FIPS 204); verified with 50.0.2 / OpenSSL 4.0.3

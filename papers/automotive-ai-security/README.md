@@ -49,7 +49,7 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 |---|---|---|---|
 | 1 | Introduction — agentic vehicles, why prompt-injection defence cannot live inside the model, contributions | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
 | 2 | System & Threat Model — architecture, capability tiers, adversary capabilities, requirements, prior-work comparison, lab benchmark snapshot, ISO/SAE 21434 · R155 mapping | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
-| 2.10 | **Extension — Cross-Modal Perception Consistency Gate (PPCG)** for driving VLM/VLA proposals: 6 perception/VLA attacks (coordinated phantom, DejaVu skew, perspective shift, patch hijack, TNAS, LiDAR blackout), 10-check fail-closed gate, 14-rule IDS, sweeps, TARA | [`02-crossmodal-perception-consistency-gate.md`](02-crossmodal-perception-consistency-gate.md) | ✅ drafted 2026-12-26 |
+| 2.10 | **Extension — Cross-Modal Perception Consistency Gate (PPCG)** for driving VLM/VLA proposals: 6 perception/VLA attacks (coordinated phantom, DejaVu skew, perspective shift, patch hijack, TNAS, LiDAR blackout), 10-check fail-closed gate, 14-rule IDS, sweeps, TARA; §2.10.8 compound attacks (C1–C6), detection-dropout / modality-outage / noise sweeps, cross-threshold grids (2026-12-28) | [`02-crossmodal-perception-consistency-gate.md`](02-crossmodal-perception-consistency-gate.md) | ✅ drafted 2026-12-26 · §2.10.8 sweeps added 2026-12-28 |
 | 3 | Deterministic Control Gateway — check pipeline, provenance taint algebra, confirmation token construction, state channel, rate budget, audit ledger | `02-gateway-design.md` | ☐ planned |
 | 4 | Attack Analysis — 9 PoCs, minimal-drop methodology, per-attack trace walkthrough | `03-attack-analysis.md` | ☐ planned |
 | 5 | Detection — 20-rule AI-gateway IDS, alert mapping, clean-traffic false-positive study | `04-detection.md` | ☐ planned |
@@ -61,6 +61,17 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 
 ## Contribution log
 
+* **2026-12-28** — §2.10.8 added: `percgate/compound_sweep.py` + `tests/test_compound_sweep.py`
+  (28 → **45 tests OK**, 17 new): compound attacks C1–C6 (NAIVE 6/6 succeed → HARDENED 6/6
+  contained, varied reasons `SENSOR_TEMPORAL_SKEW` / `EGO_MOTION_CONTRADICTION` /
+  `SENSOR_BLACKOUT` / `TARGET_LANE_OCCUPIED` / `PHANTOM_FREESPACE_RAY`); detection-dropout
+  sweep 0–100 % (benign utility 100 % → 93.3 / 70.0 / 36.7 / 20.0 / 8.3 %, 0 unsafe ALLOW,
+  30/30 attacks blocked at every rate); whole-modality outage (camera 12/12, LiDAR 12/12,
+  radar 2/12 with 10 fail-closed `PHANTOM_THIRD_MODALITY_ABSENT`); position + timestamp noise
+  grid (30 cells, 17 safe, benign unsafe ALLOW 0; residual check-order risks documented:
+  MRM phantom braking under >30 ms clock jitter, A4 geometry pre-emption at σ ≥ 0.4 m);
+  cross-threshold grids (skew×TTC 8/25 safe, LiDAR floor×rays 8/16 safe, lane window×lat accel
+  12/27 safe).
 * **2026-12-26** — Extension §2.10 + companion lab [`labs/2026-12-26-crossmodal-perception-consistency-gate/`](../../labs/2026-12-26-crossmodal-perception-consistency-gate/) added:
   extends Track 1 from cockpit tool calls to the **driving VLM/VLA proposal boundary** with a
   Cross-Modal Perception Consistency Gate (PPCG). 6 attacks (`A1`–`A6`: Cross-Modal Phantom

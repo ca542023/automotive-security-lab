@@ -46,11 +46,23 @@ expands.)*
 | 8 | Conclusion & Future Work — OTA/V2X hybrid signatures, ML-KEM-512 vs 768, FN-DSA comparison | `07-conclusion.md` | ☐ planned |
 | 3 (ext) | OTA Composite Dual-Signature & Hybrid SecOC Key Distribution — Lin et al. (USENIX VehicleSec '26) comparison, ECDSA pre-check fast-fail, Table 7–8 benchmarks | [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md) | ✅ drafted 2026-12-22 |
 | 4 (ext) | Post-Quantum Hybrid V2X (IEEE 1609.2 / 5G NR-V2X PC5) — NDSS'24 / `arXiv:2612.33376` comparison, criticality-gated adaptive hybrid (`HYBRID-ADAPTIVE-FNDSA`), Table 9 density sweep, §4.4 parameter sweeps (Tables 10–14: bandwidth, PER, verification budget, criticality ratio, cert rotation) | [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md) | ✅ drafted 2026-12-25 · §4.4 sweeps added 2026-12-27 |
+| 5 (ext) | Post-Quantum Digital Key (CCC Digital Key 3.x/4.x · BLE/UWB hybrid) — Ghost Peak / UWB-SV / NCC BLE relay / CCC PQC profile comparison, `DKEY-HYBRID-v1` protocol, 6 attack PoCs (downgrade, UWB distance reduction, BLE MTU/fragment DoS, revoked re-shared key, unbound-KEX MITM, cross-session STS replay), 16-rule IDS, Tables 15–20 (transport, loss, attacks, sweeps, crypto benchmarks) | [`04-digital-key-ble-uwb-hybrid.md`](04-digital-key-ble-uwb-hybrid.md) | ✅ drafted 2026-12-28 |
 
 ---
 
 ## Contribution log
 
+* **2026-12-28** — §5 added: [`04-digital-key-ble-uwb-hybrid.md`](04-digital-key-ble-uwb-hybrid.md)
+  paired with `labs/2026-12-28-pqc-digital-key-ble-uwb-hybrid` (**62 tests OK**, 6/6 attacks
+  blocked on hardened, 16-rule IDS, 7 sweeps / 82 rows; real ML-KEM-768 + ML-DSA-44):
+  `DKEY-HYBRID-v1` — hybrid KEX (`ECDH P-256 + ML-KEM-768`, 10,057 B handshake / 515 B
+  classical), hybrid auth (`ECDSA P-256 + ML-DSA-44`) bound to the transcript hash, UWB STS
+  session binding with SE anti-rollback index, sub-template consistency (UWB-SV), ToAₛₜₛ vs
+  ToAₛᵧₙc divergence, cross-round spread and median-distance decision; ATT MTU × connection
+  interval sweep (MTU 247 = 46 fragments / 252.62 ms @ 15 ms; MTU 23 @ 30 ms = 4,873 ms
+  timeout), packet-loss Monte-Carlo (99.0 % completion @ 10 % loss, MTU 247/15 ms), revocation
+  lag, multi-vehicle pairing (16 vehicles 1,515.72 ms), delegation depth, UWB attack strength
+  and noise sweeps; crypto micro-benchmarks (end-to-end hardened session mean 1,115.2 µs).
 * **2026-12-19** — Sections 1–2 drafted. Lab `2026-12-19-pqc-uds-0x29-hybrid` published:
   real hybrid certificates (ECDSA P-256 + ML-DSA-44/65), hybrid PoO, ECDH P-256 + ML-KEM-768
   + HKDF-SHA256 hybrid KEM, transport simulator (Classic CAN / CAN-FD 2 & 5 Mbps / DoIP),
