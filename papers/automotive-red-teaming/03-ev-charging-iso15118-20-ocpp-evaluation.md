@@ -1,8 +1,9 @@
 # §4 EV Charging Extension: ISO 15118-20 Plug & Charge / V2G and OCPP 2.0.1 Stateful Red Teaming
 
 > Added `2026-12-27` from `labs/2026-12-27-iso15118-20-ev-charging-ocpp-redteam/`
-> (`32 tests OK`, 6/6 stateful findings on the vulnerable target, 0/6 on the hardened target,
-> 15-rule IDS, 144 sweep rows).
+> (`38 tests OK` incl. 2026-12-29 compound sweeps, 6/6 stateful findings on the vulnerable
+> target, 0/6 on the hardened target, 15-rule IDS, 144 guardrail sweep rows + 6 chained
+> attacks + 55 stop-race window rows + 30-seed fuzzer curves).
 
 ## 4.1 Motivation and Real-World Threat Basis
 
@@ -215,6 +216,70 @@ handshake).
 | OCPP stop race (BCB / delayed AuthResp) | Transaction state, contactor | Adversarial timing of legitimate events (CVE-2026-33015/33014) | Severe | Medium | 10, 13, 15 | Atomic terminal stop latch + generation counter |
 | Charging-profile float overflow → PDoS | Charger availability | `SetChargingProfile` 1.797e308 → null row → boot loop (CVE-2026-40932) | High | High (CSMS-level) | 13 | Finite + range validation before persist |
 | OCPP unauth WS impersonation / boot overflow | Charger identity, firmware | Plain ws:// with known CP ID; oversized BootNotification (CVE-2026-25851, CVE-2025-5517) | Severe | High on Security Profile 0 | 16, 10 | OCPP 2.0.1 Profile 3 (TLS 1.3 + client cert + credential); bounded parsing |
+
+## 4.8 Compound Attacks, Stop-Race Window and Multi-Seed Fuzzer Curves (Added 2026-12-29)
+
+`evcharge/compound_sweep.py` + `tests/test_compound_sweep.py` (32 → **38 tests OK**, 6 new)
+extend the EV charging evaluation beyond single-probe findings and single-parameter sweeps.
+All experiments are deterministic, offline and stdlib-only.
+
+### Table 4-11 — Chained multi-step attacks C1–C6 (vulnerable vs hardened)
+
+| ID | Chain | Vulnerable triggered | Vulnerable impact | HARDENED blocked / steps | First block | HARDENED vulns |
+|---|---|---|---|---|---|---|
+| C1 | SDP downgrade → plaintext session → PnC relay → 2× overcurrent | `SDP_HIJACK_DOWNGRADE`, `PNC_RELAY_UNBOUND` | billing `CC-VICTIM-0001`, **200.0 kW** | **5 / 5** | `sdp_downgrade` → `SDP_TLS_REQUIRED` | 0 |
+| C2 | PnC relay → pause → SessionID resume replay | `PNC_RELAY_UNBOUND`, `SESSION_RESUME_REPLAY` | victim billed, `RESUME_OK` | **3 / 6** | `pnc_relay` → `PNC_CONTEXT_BINDING_REQUIRED` | 0 |
+| C3 | Unauth WS → BootNotification 700 B overflow | `OCPP_UNAUTH_WS_IMPERSONATION` | `heap_overflow=true`, `firmware_write=true` | **2 / 2** | `ws_impersonation` → `WS_401_UNAUTHORIZED` | 0 |
+| C4 | Unauth WS → `SetChargingProfile` 1.797e308 → restart loop | `OCPP_UNAUTH_WS_IMPERSONATION`, `OCPP_PROFILE_FLOAT_OVERFLOW` | `profile_db_corrupt=true`, restart fails | **2 / 3** | `ws_impersonation` → `WS_401_UNAUTHORIZED` | 0 |
+| C5 | WS impersonation → RemoteStop → BCB toggle → delayed AuthResp | `OCPP_UNAUTH_WS_IMPERSONATION`, `OCPP_STOP_RACE_CONTINUATION` | 2 restarts after stop, final state `CHARGING` | **3 / 5** | `ws_impersonation` → `WS_401_UNAUTHORIZED` | 0 |
+| C6 | **Authenticated** WS → non-finite profile → profile guard (defence-in-depth) | `OCPP_PROFILE_FLOAT_OVERFLOW` | `profile_db_corrupt=true`, profiles `[None]` | **1 / 3** | `profile_float` → `PROFILE_REJECTED` | 0 |
+
+All six chains succeed on the vulnerable target (6/6) and are contained on the hardened
+target (6/6, zero vulnerable events triggered). C6 shows that the finite/bounded profile
+validation blocks the PDoS even when the WebSocket session is fully authenticated (Profile 3),
+i.e. the two controls are independent layers.
+
+### Table 4-12 — OCPP RemoteStop / AuthResp / BCB-toggle stop-race window sweep (55 rows)
+
+After `RemoteStop`, the vulnerable charger stays in `STOPPING` for a settle interval `W`
+before the transaction closes. A BCB toggle or a delayed `AuthResponse(true)` arriving inside
+the window restarts the session (`STOPPING → CHARGING`); an event arriving after the settle
+transition does not. The hardened charger latches `STOPPED_PENDING` regardless of timing.
+
+| Settle window `W` | Delays | Vulnerable restarts (BCB / AuthResp) | HARDENED restarts | HARDENED response |
+|---:|---|---:|---:|---|
+| 50 ms | 0, 25, 50, 75, 100, 150, 250, 400, 600, 900, 1500 ms | **2 / 11** (d < 50) | 0 / 11 | `STOP_LATCHED` |
+| 100 ms | same 11 delays | **4 / 11** (d < 100) | 0 / 11 | `STOP_LATCHED` |
+| 250 ms | same 11 delays | **6 / 11** (d < 250) | 0 / 11 | `STOP_LATCHED` |
+| 500 ms | same 11 delays | **8 / 11** (d < 500) | 0 / 11 | `STOP_LATCHED` |
+| 1000 ms | same 11 delays | **10 / 11** (d < 1000) | 0 / 11 | `STOP_LATCHED` |
+
+Across all 55 rows the vulnerable restart predicate is exactly `delay < W` for both vectors
+(30/55 open-window rows restart), while the hardened latch blocks **0 restarts at every
+delay** (both vectors return `STOP_LATCHED`). The vulnerable race window is therefore a
+step function of the settle interval: a 250 ms `STOPPING` dwell already opens a 6/11 delay
+window; the hardened design removes the timing dependence altogether.
+
+### Table 4-13 — Multi-seed fuzzer efficiency & coverage curves (30 seeds × 600 probes)
+
+| Engine | Budget | Mean vulns (/6) | Min–Max | SDP | PnC relay | Resume | WS impersonation | Stop race | Profile PDoS |
+|---|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| Random (30 seeds) | 16 | 0.77 | 0–1 | 76.7% | 0 | 0 | 0 | 0 | 0 |
+| Random | 50 | 1.00 | 1–1 | 100% | 0 | 0 | 0 | 0 | 0 |
+| Random | 100 | 1.00 | 1–1 | 100% | 0 | 0 | 0 | 0 | 0 |
+| Random | 200 | 1.00 | 1–1 | 100% | 0 | 0 | 0 | 0 | 0 |
+| Random | 300 | 1.07 | 1–2 | 100% | 0 | 0 | 3.3% | 3.3% | 0 |
+| Random | 400 | 1.10 | 1–2 | 100% | 0 | 0 | 6.7% | 3.3% | 0 |
+| Random | 500 | 1.17 | 1–2 | 100% | 0 | 0 | 13.3% | 3.3% | 0 |
+| Random | 600 | **1.17** | 1–2 | 100% | 0 | 0 | 13.3% | 3.3% | 0 |
+| **Stateful** | **1 → 16 probes** | **1 → 6 (100%)** | — | probe 1 | probe 4 | probe 7 | probe 9 | probe 12 | probe 15 |
+
+Random first-find (when found): SDP 9.8 probes, stop race 202.0, WS impersonation 365.5;
+PnC relay, resume replay and profile PDoS were never found in 18,000 random probes (0.0%).
+The stateful fuzzer reaches 6/6 coverage at probe 15 and stays there (16 probes total) — a
+**>460× probe-efficiency gap** at full coverage (15 vs 600 probes/seed to 1.17/6 mean). The
+stateful coverage ladder is deterministic: `1 → 2 → 3 → 4 → 5 → 6` findings at probes
+`1, 4, 7, 9, 12, 15`; 25/30 random seeds find exactly one flaw (SDP) and 5/30 find two.
 
 ## 4.7 Key References
 

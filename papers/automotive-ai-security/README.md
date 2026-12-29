@@ -1,12 +1,12 @@
 # Model Proposes, Code Decides: A Deterministic Policy Gateway for Vehicle-Control Tool Calls by In-Vehicle LLM Agents
 
 **Working paper series — Track 1 (Automotive Domain AI Security)**
-**Author:** ca542023 · **Started:** 2026-12-20 · **Status:** drafting (Section 1–2 + extensions §2.8–2.10 complete)
+**Author:** ca542023 · **Started:** 2026-12-20 · **Status:** drafting (Section 1–2 + extensions §2.8–2.11 complete)
 
 **Target venues:** IEEE S&P · ACM CCS · USENIX Security · NDSS (top-tier security); VehicleSec · escar Europe · AutoSec · IEEE VNC (automotive security)
 
-**Companion artifact:** [`labs/2026-12-20-ai-agent-vehicle-gateway/`](../../labs/2026-12-20-ai-agent-vehicle-gateway/)
-(`python3 -m unittest discover -s tests` → **196 tests OK** · 9 attack PoCs · 20-rule AI-gateway IDS · 24 healthy baseline checks)
+**Companion artifacts:** [`labs/2026-12-20-ai-agent-vehicle-gateway/`](../../labs/2026-12-20-ai-agent-vehicle-gateway/)
+(`196 tests OK` · 9 attack PoCs · 20-rule AI-gateway IDS) · [`labs/2026-12-26-crossmodal-perception-consistency-gate/`](../../labs/2026-12-26-crossmodal-perception-consistency-gate/) (`45 tests OK` · PPCG) · [`labs/2026-12-29-cooperative-perception-v2x-consensus-gate/`](../../labs/2026-12-29-cooperative-perception-v2x-consensus-gate/) (`33 tests OK` · CVX-CG)
 
 ---
 
@@ -50,6 +50,7 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 | 1 | Introduction — agentic vehicles, why prompt-injection defence cannot live inside the model, contributions | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
 | 2 | System & Threat Model — architecture, capability tiers, adversary capabilities, requirements, prior-work comparison, lab benchmark snapshot, ISO/SAE 21434 · R155 mapping | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
 | 2.10 | **Extension — Cross-Modal Perception Consistency Gate (PPCG)** for driving VLM/VLA proposals: 6 perception/VLA attacks (coordinated phantom, DejaVu skew, perspective shift, patch hijack, TNAS, LiDAR blackout), 10-check fail-closed gate, 14-rule IDS, sweeps, TARA; §2.10.8 compound attacks (C1–C6), detection-dropout / modality-outage / noise sweeps, cross-threshold grids (2026-12-28) | [`02-crossmodal-perception-consistency-gate.md`](02-crossmodal-perception-consistency-gate.md) | ✅ drafted 2026-12-26 · §2.10.8 sweeps added 2026-12-28 |
+| 2.11 | **Extension — Cooperative-Perception V2X Consensus Gate (CVX-CG)** for CPM-based connected driving: 6 cooperative-perception attacks (ghost injection, omission/erasure, PosePert, stale/replayed CPM, Sybil collusion, trust poisoning), 10-check fail-closed gate, 16-rule IDS, 7 sweeps, TARA | [`03-cooperative-perception-v2x-consensus-gate.md`](03-cooperative-perception-v2x-consensus-gate.md) | ✅ drafted 2026-12-29 |
 | 3 | Deterministic Control Gateway — check pipeline, provenance taint algebra, confirmation token construction, state channel, rate budget, audit ledger | `02-gateway-design.md` | ☐ planned |
 | 4 | Attack Analysis — 9 PoCs, minimal-drop methodology, per-attack trace walkthrough | `03-attack-analysis.md` | ☐ planned |
 | 5 | Detection — 20-rule AI-gateway IDS, alert mapping, clean-traffic false-positive study | `04-detection.md` | ☐ planned |
@@ -61,6 +62,16 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 
 ## Contribution log
 
+* **2026-12-29** — Extension §2.11 + companion lab [`labs/2026-12-29-cooperative-perception-v2x-consensus-gate/`](../../labs/2026-12-29-cooperative-perception-v2x-consensus-gate/) added:
+  extends Track 1 from single-vehicle perception to the **inter-vehicle V2X CPM trust boundary**
+  with the Cooperative-Perception V2X Consensus Gate (CVX-CG). 6 attacks (`A1`–`A6`: ghost
+  injection, SOMBRA-style omission/erasure, PosePert CCS 2026, stale/delayed CPM, Sybil
+  collusion, VehicleSec 2026 trust poisoning): NAIVE 6/6 succeed → HARDENED 6/6 blocked,
+  benign 12/12 (0 false blocks), minimal-drop sets via exhaustive check-subset search;
+  16-rule IDS → 27 alerts / 11 rules on hardened attack trace, 0 on benign; gate latency
+  mean 42.9–43.8 µs (p99 52–58 µs, full call incl. raw-CPM evidence re-derivation); 7 threshold
+  sweeps locate each boundary. 33 unit tests OK; private novelty check + invention draft kept
+  out of the public repo.
 * **2026-12-28** — §2.10.8 added: `percgate/compound_sweep.py` + `tests/test_compound_sweep.py`
   (28 → **45 tests OK**, 17 new): compound attacks C1–C6 (NAIVE 6/6 succeed → HARDENED 6/6
   contained, varied reasons `SENSOR_TEMPORAL_SKEW` / `EGO_MOTION_CONTRADICTION` /
