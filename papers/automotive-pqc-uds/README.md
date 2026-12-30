@@ -46,12 +46,24 @@ expands.)*
 | 8 | Conclusion & Future Work — OTA/V2X hybrid signatures, ML-KEM-512 vs 768, FN-DSA comparison | `07-conclusion.md` | ☐ planned |
 | 3 (ext) | OTA Composite Dual-Signature & Hybrid SecOC Key Distribution — Lin et al. (USENIX VehicleSec '26) comparison, ECDSA pre-check fast-fail, Table 7–8 benchmarks | [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md) | ✅ drafted 2026-12-22 |
 | 4 (ext) | Post-Quantum Hybrid V2X (IEEE 1609.2 / 5G NR-V2X PC5) — NDSS'24 / `arXiv:2612.33376` comparison, criticality-gated adaptive hybrid (`HYBRID-ADAPTIVE-FNDSA`), Table 9 density sweep, §4.4 parameter sweeps (Tables 10–14: bandwidth, PER, verification budget, criticality ratio, cert rotation) | [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md) | ✅ drafted 2026-12-25 · §4.4 sweeps added 2026-12-27 |
-| 5 (ext) | Post-Quantum Digital Key (CCC Digital Key 3.x/4.x · BLE/UWB hybrid) — Ghost Peak / UWB-SV / NCC BLE relay / CCC PQC profile comparison, `DKEY-HYBRID-v1` protocol, 6 attack PoCs (downgrade, UWB distance reduction, BLE MTU/fragment DoS, revoked re-shared key, unbound-KEX MITM, cross-session STS replay), 16-rule IDS, Tables 15–20 (transport, loss, attacks, sweeps, crypto benchmarks) | [`04-digital-key-ble-uwb-hybrid.md`](04-digital-key-ble-uwb-hybrid.md) | ✅ drafted 2026-12-28 |
+| 5 (ext) | Post-Quantum Digital Key (CCC Digital Key 3.x/4.x · BLE/UWB hybrid) — Ghost Peak / UWB-SV / NCC BLE relay / CCC PQC profile comparison, `DKEY-HYBRID-v1` protocol, 6 attack PoCs (downgrade, UWB distance reduction, BLE MTU/fragment DoS, revoked re-shared key, unbound-KEX MITM, cross-session STS replay), 16-rule IDS, Tables 15–20 (transport, loss, attacks, sweeps, crypto benchmarks); §5.12 compound chains C1–C6, 75-cell BLE loss grid, 1..20 partial-round UWB sweep (Tables 21–23, 2026-12-30) | [`04-digital-key-ble-uwb-hybrid.md`](04-digital-key-ble-uwb-hybrid.md) | ✅ drafted 2026-12-28 · §5.12 added 2026-12-30 |
 
 ---
 
 ## Contribution log
 
+* **2026-12-30** — §5.12 added: `dkey/compound_sweep.py` + `tests/test_compound_sweep.py`
+  (62 → **80 tests OK**, +18): six compound chains C1–C6 combining the BLE control plane and UWB
+  measurement plane (vulnerable **6/6** goal met → hardened **0/6** blocked: C1 suite downgrade→UWB
+  → `SUITE_DOWNGRADE_REJECTED`; C2 MTU-23 fragment flood→UWB → MTU upgraded 247, 462.62 ms,
+  `UWB_STS_SUBTEMPLATE_MISMATCH`; C3 revocation lag→depth-2 grandchild → `KEY_REVOKED`; C4
+  unbound-KEX MITM→UWB → `TRANSCRIPT_BINDING_FAILED`; C5 MITM→revoked key → `KEY_REVOKED`; C6
+  cross-session STS replay→flood → `STS_INDEX_ROLLBACK`), 75-cell BLE loss grid
+  (MTU 5 × interval 3 × loss 5, 100 trials; mean completion 0.653 at MTU 23 vs 0.999 at 247/517;
+  only complete failures MTU 23 @ 30 ms; MTU 247 @ 15 ms 252.62 ms, 99 % at 10 % loss available),
+  and 1..20 partial-round UWB sweep (vulnerable unlocks from **1 compromised round**, min 0.49 m;
+  hardened denies every count `UWB_STS_SUBTEMPLATE_MISMATCH`; median crosses at ≥ 10 rounds).
+  Tables 21–23.
 * **2026-12-28** — §5 added: [`04-digital-key-ble-uwb-hybrid.md`](04-digital-key-ble-uwb-hybrid.md)
   paired with `labs/2026-12-28-pqc-digital-key-ble-uwb-hybrid` (**62 tests OK**, 6/6 attacks
   blocked on hardened, 16-rule IDS, 7 sweeps / 82 rows; real ML-KEM-768 + ML-DSA-44):

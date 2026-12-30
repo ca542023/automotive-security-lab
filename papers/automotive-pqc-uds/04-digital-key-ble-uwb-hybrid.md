@@ -214,6 +214,68 @@ interval, key pre-provisioning) belongs there.
   **IEEE 802.15.4ab** multi-millisecond ranging and its lattice scheduling on the CCC v4 MAC
   grid; energy measurements on a Cortex-M33/nRF52840 class target.
 
+## 5.12 Compound Attack Chains and Parameter Sweeps (added 2026-12-30)
+
+`dkey/compound_sweep.py` + `tests/test_compound_sweep.py` (62 → **80 tests OK**, +18) extend §5
+with six multi-step chains that combine the BLE control plane and the UWB measurement plane, a
+75-cell BLE packet-loss × MTU × connection-interval grid and a 1..20 partial-round UWB
+distance-reduction sweep.
+
+### Table 21 — Compound chains C1–C6 (VULNERABLE vs HARDENED)
+
+| Chain | Combination | VULNERABLE outcome | Chain goal met | HARDENED outcome | Hardened reason |
+|---|---|---|---|---|---|
+| **C1** | classical suite downgrade → UWB distance reduction (12 m) | `UNLOCK`, suite `CLASSICAL`, min distance 0.592 m | ✅ | `DENY` | `SUITE_DOWNGRADE_REJECTED` |
+| **C2** | BLE ATT-MTU 23 fragment flood (300 fragments, 65,535 B declared) → UWB distance reduction (12 m) | `TIMEOUT` (`HANDSHAKE_TIMEOUT`, 3,000 ms) | ✅ (DoS) | `DENY`, MTU upgraded to 247, 462.62 ms | `UWB_STS_SUBTEMPLATE_MISMATCH` |
+| **C3** | revocation-propagation lag (1 epoch) → depth-2 re-shared grandchild key (revoked @42, vehicle view @41) | `UNLOCK` (depth 2) | ✅ | `DENY` | `KEY_REVOKED` |
+| **C4** | unbound-KEX MITM → UWB distance reduction (12 m, 3/20 rounds) | `UNLOCK` (`keys_equal=false`, `auth_ok=true`, min 0.643 m) | ✅ | `DENY` | `TRANSCRIPT_BINDING_FAILED` |
+| **C5** | unbound-KEX MITM → revoked depth-2 key in the revocation lag window | `UNLOCK` (`keys_equal=false`) | ✅ | `DENY` | `KEY_REVOKED` |
+| **C6** | cross-session UWB STS replay → BLE fragment flood (session 1 captured at 1.0 m; session 2 at 30 m, MTU 23 + 300 fragments) | `TIMEOUT` (`HANDSHAKE_TIMEOUT`) | ✅ (DoS) | `DENY`, MTU upgraded to 247, `sts_digest_match=false` | `STS_INDEX_ROLLBACK` |
+
+Vulnerable: **6/6** chain goals met. Hardened: **0/6** — each chain is stopped by the *first*
+gate it reaches (suite policy, MTU upgrade + flood rejection then UWB sub-template gate, synchronous
+revocation, transcript binding, revocation, STS anti-rollback). C2/C6 confirm that the hardened
+reassembler negates the flood (MTU upgraded to 247, handshake completes in 462.62 ms) so the later
+gate still runs.
+
+### Table 22 — BLE handshake grid: ATT MTU × connection interval × packet loss (100 Monte-Carlo trials/cell, 75 cells)
+
+| MTU (fragments) | Conn. interval | 0 % loss | 1 % | 2 % | 5 % | 10 % |
+|---|---:|---:|---:|---:|---:|---:|
+| 23 (631) | 7.5 ms | 1,273.04 ms · 100 % | 100 % | 100 % | 0.97 | 0.94 (1,400.78 ms) |
+| 23 (631) | 15 ms | 2,473.04 ms · 100 % | 100 % | 100 % | 100 % | **0.88** (2,734.52 ms) |
+| 23 (631) | 30 ms | **4,873.04 ms · 0/100** | 0/100 | 0/100 | 0/100 | 0/100 |
+| 65 (176) | 15 ms | 754.38 ms · 100 % | 100 % | 100 % | 0.99 | 0.99 |
+| 185 (61) | 15 ms | 328.40 ms · 100 % | 100 % | 100 % | 100 % | 0.99 |
+| **247 (46)** | **15 ms** | **252.62 ms · 100 %** | 100 % | 100 % | 100 % | 0.99 (282.32 ms) |
+| 247 (46) | 30 ms | 462.62 ms · 100 % | 100 % | 100 % | 100 % | 100 % (521.42 ms) |
+| 517 (24) | 15 ms | 328.00 ms · 100 % | 100 % | 100 % | 100 % | 100 % (195.70 ms) |
+
+Mean completion rate across all 15 (MTU × interval × loss) cells per MTU: **23 B = 0.653**, 65 B =
+0.997, 185 B = 0.998, 247 B = 0.999, 517 B = 0.999. Sixteen of 75 cells fall below 100 %; the only
+complete failures are MTU 23 @ 30 ms (all loss rates: 631 fragments × 30 ms > 3 s deadline). MTU 517
+uses fewer fragments (24) than 247 B (46) but is slower at the same interval because each fragment
+spans more LL packets (airtime vs connection-event trade-off); MTU 247 @ 15 ms remains the optimum
+(252.62 ms, 99–100 % completion up to 10 % loss).
+
+### Table 23 — UWB partial-round distance reduction (1..20 of 20 compromised rounds, 12 m → 0.6 m)
+
+| Attacked rounds | 1 | 2 | 3 | 5 | 9 | 10 | 11 | 15 | 20 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Vulnerable decision distance (min) | 0.486 | 0.484 | 0.527 | 0.526 | 0.468 | 0.536 | 0.544 | 0.488 | 0.482 |
+| Vulnerable median distance | 11.977 | 11.946 | 11.974 | 11.919 | 11.877 | 6.320 | 0.703 | 0.691 | 0.596 |
+| Vulnerable decision | **UNLOCK** | UNLOCK | UNLOCK | UNLOCK | UNLOCK | UNLOCK | UNLOCK | UNLOCK | UNLOCK |
+| Hardened decision | **DENY** | DENY | DENY | DENY | DENY | DENY | DENY | DENY | DENY |
+| Hardened reason | `UWB_STS_SUBTEMPLATE_MISMATCH` (all 20 rows) | | | | | | | | |
+| Hardened anomalous rounds | 1 | 2 | 3 | 5 | 9 | 10 | 11 | 15 | 20 |
+| Cross-round spread | 11.645 | 11.634 | 11.589 | 11.586 | 11.664 | 11.557 | 11.557 | 11.624 | 0.249 |
+
+A **single** compromised round (1/20 = 5 %) is enough to drive the vulnerable min-distance decision
+to 0.49 m and unlock; the hardened sub-template consistency gate rejects every partial-round count
+(anomalous rounds = attacked rounds, violation at the first compromised round). The median only
+moves past 12 m once ≥ 10 rounds are attacked, which is why the hardened profile does not rely on a
+median alone (it already requires 0 anomalous rounds).
+
 ## References
 
 1. Car Connectivity Consortium — *Digital Key Technical Specification v3.1.6 & v4.1.0* (spec page); CCC press release, 2025-03-25 (BLE/UWB certification coverage); CCC interview 2025-12-12 (v4 server-based owner device, multi-level delegation).
