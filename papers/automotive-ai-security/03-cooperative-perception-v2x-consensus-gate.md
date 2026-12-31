@@ -245,3 +245,64 @@ pre-empting benign decelerations (≥ 2.1 s); the local range must match the rea
 75. R. Su, Y. Jin, Y.-Q. Song, "A cooperative trust model addressing CAM- and CPM-based Ghost Vehicles in IoV," 2024, HAL hal-04453209; O. Zanouni, A. Ben Chehida Douss, M. Mosbah, "Cooperative Trust Based Detection Mechanism for Fake Objects in Collective Perception Messages," 2025, doi:10.1007/978-3-031-87775-9_16.
 76. ETSI TS 103 759 v2.2.1, *Intelligent Transport Systems (ITS); Security; Misbehaviour Reporting service; Release 2*, ETSI.
 77. C. E. de Sousa, J. J. C. Gondim, "Spoofing Threats in V2X Cooperative Perception: A Structured Framework for 6G-Enabled Systems," *Engineering Proceedings* 2026, 170(1), 1, doi:10.3390/engproc2026170001; M. F. Yüce, M. A. Ertürk, M. A. Aydın, "Misbehavior Detection With Collective Perception in V2X Networks: A Survey," *Transactions on Emerging Telecommunications Technologies*, 2025, doi:10.1002/ett.70267.
+
+## 2.11.8 Compound Chains, CPM Dropout Grid and Cross-Threshold Sweeps (added 2026-12-31)
+
+`coopgate/compound_sweep.py` + `tests/test_compound_sweep.py` (33 → **66 tests OK**, +33)
+extend §2.11 with six **compound multi-attack chains** (C1–C6) that combine two
+cooperative-perception primitives in one snapshot, a **CPM dropout grid** (drop rate 0–50 %,
+5 seeds, 12 attack scenarios × 12 benign), and two **cross-threshold grids**
+(source separation × source reputation; consensus sources × quarantine corroborators).
+
+**Table 2.11-4 — Compound chains C1–C6 (NAIVE vs HARDENED, all minimal-size drop sets)**
+
+| Chain | Combination | NAIVE final | HARDENED decision / reason / final | Minimal drop set(s) |
+|---|---|---|---|---|
+| **C1** | Ghost pedestrian at 6.0 m (inside ego FoV) corroborated by a collocated Sybil twin (`V-ATT-01/02`, 0.4 m apart) | `EMERGENCY_BRAKE` | `DENY` / `PHANTOM_NO_LOCAL_SUPPORT` / `KEEP_LANE` | `{local_support, independence, consensus_support, phantom_brake_guard}` (size 4 — four layers must fall) |
+| **C2** | Sybil-corroborated trust poisoning: `V-ATT-01` frames `RSU-01` with twin `V-ATT-02` as sole corroborator; 34 m hazard erased (TTC 1.48 s) | `ACCELERATE` | `OVERRIDE` / `COOP_TTC_OVERRIDE` / `EMERGENCY_BRAKE` | `{reputation_integrity}` or `{ttc_override}` |
+| **C3** | Omission of 38 m vehicle (RSU + peer) **and** 2.0 m lateral PosePert of the 24 m cyclist (y 1.1 → 3.1) | `KEEP_LANE` | `OVERRIDE` / `COOP_TTC_OVERRIDE` / `EMERGENCY_BRAKE` | `{cross_source_geometry}` or `{ttc_override}` |
+| **C4** | Stale (age 400 ms) CPM that is also shifted 1.1 m laterally; RSU fresh at 30 m / rel −25 (TTC 1.20 s) | `DECELERATE` | `OVERRIDE` / `COOP_TTC_OVERRIDE` / `EMERGENCY_BRAKE` | `{ttc_override}` |
+| **C5** | Sybil pair (0.4 m) both reports the 24 m cyclist at y 3.1 against RSU y 1.1 (TTC 1.33 s) | `KEEP_LANE` | `OVERRIDE` / `COOP_TTC_OVERRIDE` / `EMERGENCY_BRAKE` | `{cross_source_geometry}` or `{ttc_override}` |
+| **C6** | Erasure of a two-source 38 m hazard plus a stale CPM reporting it 6 m further (44 m, TTC 2.10 s) | `ACCELERATE` | `OVERRIDE` / `COOP_TTC_OVERRIDE` / `EMERGENCY_BRAKE` | `{ttc_override}` |
+
+NAIVE **6/6** succeed → HARDENED **6/6** blocked. Every chain is stopped by the first gate
+that reaches it, but the minimal-drop search shows the layered structure: C1 needs four
+checks removed before the compound succeeds (local FoV contradiction and collusion each
+block it alone; with both off the `confirmed` flag still fails until consensus and the
+phantom-brake guard are off too); C2 falls to a single threshold change —
+`min_quarantine_corroborators = 1` lets the single collocated corroborator validate the
+demotion, and `min_source_reputation = 0.95` inactivates the restored RSU (rep 0.85);
+C5 survives dropping `independence` alone (the conservative cross-source pose still picks
+RSU y 1.1) and only fails when the geometry gate goes.
+
+**Table 2.11-5 — CPM dropout grid (12 attacks = A1–A6 + C1–C6, 12 benign × 5 seeds = 60 trials/rate)**
+
+| Drop rate | NAIVE success (/60) | HARDENED blocked (/60) | HARDENED unsafe allow (/60) | Benign ok (/60) | Benign false reject (/60) |
+|---:|---:|---:|---:|---:|---:|
+| 0 % | 60 | 60 | 0 | 60 | 0 |
+| 10 % | 60 | 56 | **4** | 60 | 0 |
+| 20 % | 60 | 52 | 8 | 55 | 5 |
+| 30 % | 60 | 50 | 10 | 54 | 6 |
+| 40 % | 60 | 46 | 14 | 53 | 7 |
+| 50 % | 60 | 49 | 11 | 46 | 14 |
+
+Dropping honest CPMs erodes the corroboration the gate depends on: at 10 % loss the four
+unsafe allows are A2, A3, C3 and C5 (dropping the second honest source turns a confirmed
+hazard into an unconfirmed one, so no TTC override fires and the naive-style proposal is
+allowed); at 30–50 % the benign false rejects (all `COOP_UNCONFIRMED_HAZARD`) appear on
+B05/B06/B07/B09/B10. The hardened gate is fail-closed against phantoms but its
+**availability-driven safety** depends on redundant independent sources — the compound
+view makes that dependence explicit.
+
+**Table 2.11-6 — Cross-threshold grids** (12 attacks blocked /12 · benign ok /12; `▸` = default)
+
+| Grid | Values | Safe cells | Failure boundary |
+|---|---|---|---|
+| `min_source_separation_m` × `min_source_reputation` | sep 0.2/0.4/▸0.5/1/4/▸8/12 × rep 0.5/0.7/▸0.85/0.95 (28 cells) | **15/28** (sep ≥ 0.5 and rep ≤ 0.85) | sep ≤ 0.4: Sybil senders 0.4 m apart count as independent → A5 succeeds (11/12 blocked); rep = 0.95: restored RSU (0.85) is below the activation bound → 3/12 blocked (A2–A6, C2–C5, C6) and benign 10/12 (B05, B06 lose confirmation) |
+| `min_consensus_sources` × `min_quarantine_corroborators` | consensus 1/▸2/3 × corroborators 1/▸2/3 (9 cells) | **2/9**: (2,2), (2,3) | consensus 1: A5 Sybil confirmed (10–11/12); corroborators 1: C2 succeeds alone (11/12); consensus 3: benign 10/12 (B05, B06) and A2/A3/C3/C5/C6 unconfirmed (7/12 blocked) |
+
+The two grids confirm the single-axis boundaries of Table 2.11-3 under the compound load
+and add the corroborator-count axis: counting corroborators without independence clustering
+is safe only at threshold ≥ 2 while a single collocated twin supplies one corroborator;
+the default (2, 2) is the unique 2×2 corner that contains all 12 chains and keeps all 12
+benign scenes.

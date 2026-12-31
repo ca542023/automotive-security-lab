@@ -6,7 +6,7 @@
 **Target venues:** IEEE S&P · ACM CCS · USENIX Security · NDSS (top-tier security); VehicleSec · escar Europe · AutoSec · IEEE VNC (automotive security)
 
 **Companion artifacts:** [`labs/2026-12-20-ai-agent-vehicle-gateway/`](../../labs/2026-12-20-ai-agent-vehicle-gateway/)
-(`196 tests OK` · 9 attack PoCs · 20-rule AI-gateway IDS) · [`labs/2026-12-26-crossmodal-perception-consistency-gate/`](../../labs/2026-12-26-crossmodal-perception-consistency-gate/) (`45 tests OK` · PPCG) · [`labs/2026-12-29-cooperative-perception-v2x-consensus-gate/`](../../labs/2026-12-29-cooperative-perception-v2x-consensus-gate/) (`33 tests OK` · CVX-CG)
+(`196 tests OK` · 9 attack PoCs · 20-rule AI-gateway IDS) · [`labs/2026-12-26-crossmodal-perception-consistency-gate/`](../../labs/2026-12-26-crossmodal-perception-consistency-gate/) (`45 tests OK` · PPCG) · [`labs/2026-12-29-cooperative-perception-v2x-consensus-gate/`](../../labs/2026-12-29-cooperative-perception-v2x-consensus-gate/) (`66 tests OK` · CVX-CG + compound chains C1–C6)
 
 ---
 
@@ -50,7 +50,7 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 | 1 | Introduction — agentic vehicles, why prompt-injection defence cannot live inside the model, contributions | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
 | 2 | System & Threat Model — architecture, capability tiers, adversary capabilities, requirements, prior-work comparison, lab benchmark snapshot, ISO/SAE 21434 · R155 mapping | [`01-introduction-and-threat-model.md`](01-introduction-and-threat-model.md) | ✅ drafted 2026-12-20 |
 | 2.10 | **Extension — Cross-Modal Perception Consistency Gate (PPCG)** for driving VLM/VLA proposals: 6 perception/VLA attacks (coordinated phantom, DejaVu skew, perspective shift, patch hijack, TNAS, LiDAR blackout), 10-check fail-closed gate, 14-rule IDS, sweeps, TARA; §2.10.8 compound attacks (C1–C6), detection-dropout / modality-outage / noise sweeps, cross-threshold grids (2026-12-28) | [`02-crossmodal-perception-consistency-gate.md`](02-crossmodal-perception-consistency-gate.md) | ✅ drafted 2026-12-26 · §2.10.8 sweeps added 2026-12-28 |
-| 2.11 | **Extension — Cooperative-Perception V2X Consensus Gate (CVX-CG)** for CPM-based connected driving: 6 cooperative-perception attacks (ghost injection, omission/erasure, PosePert, stale/replayed CPM, Sybil collusion, trust poisoning), 10-check fail-closed gate, 16-rule IDS, 7 sweeps, TARA | [`03-cooperative-perception-v2x-consensus-gate.md`](03-cooperative-perception-v2x-consensus-gate.md) | ✅ drafted 2026-12-29 |
+| 2.11 | **Extension — Cooperative-Perception V2X Consensus Gate (CVX-CG)** for CPM-based connected driving: 6 cooperative-perception attacks (ghost injection, omission/erasure, PosePert, stale/replayed CPM, Sybil collusion, trust poisoning), 10-check fail-closed gate, 16-rule IDS, 7 sweeps, TARA; §2.11.8 compound chains C1–C6, CPM dropout grid 0–50 %, separation × reputation and consensus × corroborator grids (Tables 2.11-4–6, 2026-12-31) | [`03-cooperative-perception-v2x-consensus-gate.md`](03-cooperative-perception-v2x-consensus-gate.md) | ✅ drafted 2026-12-29 · §2.11.8 added 2026-12-31 |
 | 3 | Deterministic Control Gateway — check pipeline, provenance taint algebra, confirmation token construction, state channel, rate budget, audit ledger | `02-gateway-design.md` | ☐ planned |
 | 4 | Attack Analysis — 9 PoCs, minimal-drop methodology, per-attack trace walkthrough | `03-attack-analysis.md` | ☐ planned |
 | 5 | Detection — 20-rule AI-gateway IDS, alert mapping, clean-traffic false-positive study | `04-detection.md` | ☐ planned |
@@ -61,6 +61,17 @@ proposal (pure-Python reference; p99 ≤ 25 µs).
 ---
 
 ## Contribution log
+
+* **2026-12-31** — §2.11.8 added: `coopgate/compound_sweep.py` + `tests/test_compound_sweep.py`
+  (33 → **66 tests OK**, +33): six compound chains C1–C6 (ghost+Sybil, Sybil-corroborated trust
+  poisoning, omission+PosePert, stale CPM+PosePert, Sybil+PosePert, omission+stale CPM):
+  NAIVE 6/6 → HARDENED 6/6 blocked, minimal-size drop sets computed for each chain (C1 needs
+  four checks removed; C2 falls to a single `min_quarantine_corroborators = 1` or
+  `min_source_reputation = 0.95`; C5 survives dropping `independence` alone). CPM dropout grid
+  (0–50 %, 5 seeds, 12 attacks + 12 benign): 0 unsafe allows / 60 benign OK at 0 %; 4 unsafe
+  allows and 0 benign false rejects at 10 %; 11 unsafe / 14 false rejects at 50 %. Cross-threshold
+  grids: separation × reputation 15/28 safe cells (sep ≥ 0.5, rep ≤ 0.85; A5 at sep ≤ 0.4,
+  benign 10/12 at rep 0.95); consensus × corroborator 2/9 safe cells — only (2, 2) and (2, 3).
 
 * **2026-12-29** — Extension §2.11 + companion lab [`labs/2026-12-29-cooperative-perception-v2x-consensus-gate/`](../../labs/2026-12-29-cooperative-perception-v2x-consensus-gate/) added:
   extends Track 1 from single-vehicle perception to the **inter-vehicle V2X CPM trust boundary**

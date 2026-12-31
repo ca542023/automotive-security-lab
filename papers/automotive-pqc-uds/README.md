@@ -6,7 +6,7 @@
 **Target venues:** ESCAR Europe · AutoSec (ACM Workshop on Automotive and Autonomous Vehicle Security) · IEEE VNC
 
 **Companion artifact:** [`labs/2026-12-19-pqc-uds-0x29-hybrid/`](../../labs/2026-12-19-pqc-uds-0x29-hybrid/)
-(`python3 -m unittest discover -s tests` → **246 tests OK** (212 from 2026-12-19 + 34 sweep tests from 2026-12-20) · 6 attack PoCs · 10-rule UDS PQC IDS · `python3 -m pqcuds.sweep`)
+(`python3 -m unittest discover -s tests` → **246 tests OK** (212 from 2026-12-19 + 34 sweep tests from 2026-12-20) · 6 attack PoCs · 10-rule UDS PQC IDS · `python3 -m pqcuds.sweep`) · extensions: [`2026-12-22-pqc-secoc-ota-hybrid`](../../labs/2026-12-22-pqc-secoc-ota-hybrid/) · [`2026-12-25-pqc-v2x-1609-2-bsm-hybrid`](../../labs/2026-12-25-pqc-v2x-1609-2-bsm-hybrid/) · [`2026-12-28-pqc-digital-key-ble-uwb-hybrid`](../../labs/2026-12-28-pqc-digital-key-ble-uwb-hybrid/) · [`2026-12-31-pqc-secure-boot-hsm-hybrid`](../../labs/2026-12-31-pqc-secure-boot-hsm-hybrid/) (**109 tests OK**)
 
 ---
 
@@ -47,10 +47,28 @@ expands.)*
 | 3 (ext) | OTA Composite Dual-Signature & Hybrid SecOC Key Distribution — Lin et al. (USENIX VehicleSec '26) comparison, ECDSA pre-check fast-fail, Table 7–8 benchmarks | [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md) | ✅ drafted 2026-12-22 |
 | 4 (ext) | Post-Quantum Hybrid V2X (IEEE 1609.2 / 5G NR-V2X PC5) — NDSS'24 / `arXiv:2612.33376` comparison, criticality-gated adaptive hybrid (`HYBRID-ADAPTIVE-FNDSA`), Table 9 density sweep, §4.4 parameter sweeps (Tables 10–14: bandwidth, PER, verification budget, criticality ratio, cert rotation) | [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md) | ✅ drafted 2026-12-25 · §4.4 sweeps added 2026-12-27 |
 | 5 (ext) | Post-Quantum Digital Key (CCC Digital Key 3.x/4.x · BLE/UWB hybrid) — Ghost Peak / UWB-SV / NCC BLE relay / CCC PQC profile comparison, `DKEY-HYBRID-v1` protocol, 6 attack PoCs (downgrade, UWB distance reduction, BLE MTU/fragment DoS, revoked re-shared key, unbound-KEX MITM, cross-session STS replay), 16-rule IDS, Tables 15–20 (transport, loss, attacks, sweeps, crypto benchmarks); §5.12 compound chains C1–C6, 75-cell BLE loss grid, 1..20 partial-round UWB sweep (Tables 21–23, 2026-12-30) | [`04-digital-key-ble-uwb-hybrid.md`](04-digital-key-ble-uwb-hybrid.md) | ✅ drafted 2026-12-28 · §5.12 added 2026-12-30 |
+| 6 (ext) | **PQC Hybrid ECU Secure Boot & Hardware Root-of-Trust** (LMS/XMSS · ML-DSA-44/65 · ECDSA P-256) — SP 800-208 / FIPS 204 / IR 8547 / wolfBoot SSE26-093 / AURIX measurements comparison, 60-byte bound manifest, 12 hardened checks, 6 attacks / 8 probes (downgrade, writable-floor rollback, unbound manifest + tail append, boot-budget verify-flood DoS, HBS leaf-index reuse forgery, A/B fallback rollback), 18-rule IDS, image-size/accel/chain-depth/HBS/DoS sweeps (Tables 24–32, 2026-12-31) | [`05-pqc-secure-boot-hsm-hybrid.md`](05-pqc-secure-boot-hsm-hybrid.md) | ✅ drafted 2026-12-31 |
 
 ---
 
 ## Contribution log
+
+* **2026-12-31** — §6 added: [`05-pqc-secure-boot-hsm-hybrid.md`](05-pqc-secure-boot-hsm-hybrid.md)
+  paired with `labs/2026-12-31-pqc-secure-boot-hsm-hybrid` (**109 tests OK**; real FIPS 204
+  ML-DSA-44/65 + ECDSA P-256 hybrid boot manifest; SP 800-208 LMS/HSS·XMSS size/cost model):
+  OTP-pinned hardware root of trust (root-key hash, suite mask, monotonic rollback counter,
+  HBS last-leaf index, slot-table MAC), 60-byte canonical manifest with bound vs legacy
+  signing view, AND-composed hybrid verification with ECDSA fast-fail, 8 KiB pre-validation
+  bounds, hash-at-use TOCTOU re-hash, trial-confirmed A/B floor advancement and fallback
+  floor. 6 attack scenarios / 8 probes: VULNERABLE **8/8 succeed** → HARDENED **8/8 blocked**
+  (`SUITE_DOWNGRADE_REJECTED`, `ANTI_ROLLBACK_REJECTED`, `TARGET_MISMATCH`,
+  `MANIFEST_LENGTH_MISMATCH`, `CLASSICAL_SIG_INVALID` 2.05 ms, `MANIFEST_TOO_LARGE` 0.00 ms,
+  `HBS_INDEX_REUSED`, `FALLBACK_ROLLBACK_REJECTED`), benign 8/8; 18-rule IDS → 17 alerts /
+  10 rules (legacy attack trace), 9/9 (hardened), 0 (benign); latency model anchored on
+  AURIX TC375/TC397 and S32G274A (64 KiB hybrid D44 14.65 ms; 1.5 MiB 21.50 ms; 5.9 MiB
+  42.47 ms with 66 % hash share; SW_NOACCEL 1.5 MiB 179–200 ms) and sweeps over image size
+  (80 rows), acceleration ×1–×64, chain depth 1–4, rollback/trial policy, 16 HBS parameter
+  sets and verify-flood DoS (legacy crosses 100 ms at 5 retries; hardened 2.05 ms).
 
 * **2026-12-30** — §5.12 added: `dkey/compound_sweep.py` + `tests/test_compound_sweep.py`
   (62 → **80 tests OK**, +18): six compound chains C1–C6 combining the BLE control plane and UWB

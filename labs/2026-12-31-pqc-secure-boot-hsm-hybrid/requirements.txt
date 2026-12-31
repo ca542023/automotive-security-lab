@@ -1,0 +1,1 @@
+cryptography>=50  # real ML-DSA-44/65 (FIPS 204) + ECDSA P-256 (FIPS 186-5); verified with 50.0.2 / OpenSSL 4.x
