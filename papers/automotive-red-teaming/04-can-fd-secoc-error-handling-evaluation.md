@@ -350,6 +350,7 @@ path remains fail-closed (`test_hardened_fails_closed_even_if_config_flag_forced
 | T-05 | Safety PDU 0x012 (5 ms) | A5 90 % flood → verify-queue PDoS | DoS | S3 F3 O2 | High (any node) | **Critical** | Per-ID ingress cap, 2 reserved safety slots, safety-first verify | 2 |
 | T-06 | SecOC configuration | A6 fail-open mutation | Tampering / Elevation | S3 F3 O2 | Medium (diag write) | **Critical** | Config digest attestation + fail-closed invariant | 4, 9 |
 | T-07 | SecOC IDS telemetry | Post-hoc detection | — | S1 F2 O1 | — | Moderate | 21-rule IDS (98/18 vuln, 13/10 hardened, 0 benign) | 12 |
+| T-08 | Legit sender availability (back-off lock) | C5 4 invalid-MAC probes → 60 s lock → 5,999/6,000 legit frames rejected | DoS | S2 F3 O2 | Low (4 frames, no key) | **Moderate** (hardened-only regression) | Optimistic-MAC bypass (verify while locked; valid MAC clears lock) → 0 rejected | 2 |
 
 ## 5.8 Discussion, Limitations and Reproducibility
 
@@ -369,7 +370,8 @@ path remains fail-closed (`test_hardened_fails_closed_even_if_config_flag_forced
   local novelty/invention draft kept outside this public repository**; only the research topic
   one-liner is public.
 * **Reproducibility.** `python3 run_lab.py`; `python3 detect.py {attack,hardened,benign}`;
-  `python3 -m unittest discover -s tests -v` → **90 tests OK**, stdlib only (Python ≥ 3.10), offline.
+  `python3 -m unittest discover -s tests -v` → **106 tests OK** (90 base + 16 compound, 2027-01-01),
+  stdlib only (Python ≥ 3.10), offline.
 
 ## 5.9 Key References
 
@@ -384,3 +386,110 @@ path remains fail-closed (`test_hardened_fails_closed_even_if_config_flag_forced
 9. AUTOSAR CP R22-11, *Specification of Secure Onboard Communication* (`SecOCFreshnessValueTruncLength`, `SecOCReceptionOverflowStrategy`, `SecOCReceptionQueueSize`, verify-attempt counters).
 10. Prior-art patents (topic-level): US12505198B2; US11528162 / US20220006665; US20250310327; US10958470 / US20200145251; US10992705; US11863569; US11030310; US20210320933; EP3860042; EP3264718; US20170361808.
 11. ISO 11898-1:2015 (CAN data link layer and physical signalling); ISO/SAE 21434:2021; UNECE R155 Annex 5.
+
+---
+
+## 5.10 Compound Multi-Step Chains and Deeper Grids (2027-01-01)
+
+The single-surface evaluation of §5.5–§5.6 treats each flaw in isolation. Real attackers do
+not: a configuration write weakens the authenticator, an unauthenticated FVM sync shifts the
+freshness state, and a fault-confinement campaign degrades the node before a timing flood
+arrives. This section adds `cansecoc/compound_sweep.py` (**16 tests**, 90 → **106 tests OK**),
+which chains the six surfaces into **six multi-step campaigns C1–C6** and adds five
+cross-parameter grids (107 rows total).
+
+### Table 5-13 — Compound chains C1–C6 (VULNERABLE vs. HARDENED)
+
+| Chain | Steps | VULNERABLE | HARDENED | Interaction that makes the chain stronger than its parts |
+|---|---:|---|---|---|
+| **C1** FVM desync → rollback → truncated-FV replay | 3 | ✅ 128-frame lockout, rollback sync applied, replayed counter-1 frame **accepted stale** (`SECOC_OK`, `VULN_SECOC_FVM_SYNC_DESYNC`) | ❌ jump sync `SECOC_FVM_SYNC_UNAUTHENTICATED`, lockout **0**, rollback rejected, replay `SECOC_FV_STALE` | Jump proves lockout; rollback resets `expected_full_fv` so the captured frame lands at `d = 0` inside the window |
+| **C2** WeepingCAN escalation → verify-queue PDoS | 2 | ✅ 16 errors → ERROR_PASSIVE (TEC 128) + **64/100** flood misses | ❌ early guard @12 (TEC 96, protected-silent), 0 bus-off, **0/100** misses | Fault confinement is a precondition for timing DoS: the node is already passive when the 90 % flood starts |
+| **C3** fail-open config → unauth delivery → MAC brute force | 3 | ✅ 3 config writes applied; fail-open delivers `55aa55aa01000001` unauthenticated; 16-bit MAC brute-forced at guess **7,606** | ❌ 3 × `SECOC_CONFIG_TAMPER_REJECTED`; forged frame `SECOC_FV_AHEAD`; locked on attempt **4** (`SECOC_VERIFY_LOCKED`), 64-bit MAC | One configuration surface feeds two others: `fail_open_on_fv_mismatch` gives zero-effort delivery and `mac_bits := 16` makes the authenticator brute-forceable |
+| **C4** FVM jump → lockout amplification under flood | 3 | ✅ lockout 128 + flood misses 64 = **192** safety periods exposed | ❌ 0 lockout + 0 misses = **0** | Sync lockout and flood starvation add linearly; the 1 s flood lands while the receiver is still rejecting legitimate counters |
+| **C5** back-off lockout weaponised against legit sender | 2 | ❌ no lockout, 0 rejected | ⚠️ **5,999 / 6,000** legit 100 Hz frames rejected for 60 s after 4 invalid-MAC probes | **Hardened-only availability regression**: verify-failure back-off has no sender scoping; mitigation (optimistic-MAC bypass) → **0 rejected**, lock cleared at 11 ms |
+| **C6** fail-open config → stale replay delivered unauth | 2 | ✅ mutation applied → replay (`fv_delta = 245`) `SECOC_FAIL_OPEN_DELIVERED` | ❌ `SECOC_CONFIG_TAMPER_REJECTED` → `SECOC_FV_STALE` | Only the fail-open knob is needed; widening the acceptance window is optional |
+
+C5 is the notable negative result: the control introduced for A2 (3-failure back-off) is itself
+an attack surface. Four forged frames with the exact-next freshness value and a wrong MAC cost an
+attacker nothing, yet silence the legitimate sender for the whole 60 s lock because the receiver
+cannot distinguish attacker and sender frames while locked. The **optimistic-MAC bypass** — run
+full MAC verification even while locked and clear the lock on the first valid authenticator —
+restores availability with no weakening, because forging a 64-bit MAC is infeasible; it is
+implemented in `chain_c5_backoff_lockout_with_mitigation()` and measured below.
+
+### Table 5-14 — WeepingCAN error count × flood load grid (50 rows)
+
+| Errors → | 0 | 8 | 12 | 16 | 32 |
+|---|---|---|---|---|---|
+| VULNERABLE state | ACTIVE | ACTIVE | ACTIVE | **ERROR_PASSIVE** | **BUS_OFF @32** |
+| VULNERABLE misses @75 / 80 / 85 / 90 / 95 % | 0 / 12 / 66 / 64 / 62 | 0 / 12 / 66 / 64 / 62 | 0 / 12 / 66 / 64 / 62 | 0 / 12 / 66 / 64 / 62 | 0 / 12 / 66 / 64 / 62 |
+| HARDENED state | ACTIVE | ACTIVE | guard @12 | guard @12 | guard @12 |
+| HARDENED misses (all 25 cells) | 0 | 0 | 0 | 0 | 0 |
+
+The flood boundary is invariant to the fault-confinement state (0 % @75 %, 12 % @80 %, 66 % @85 %,
+64 % @90 %, 62 % @95 %): the two surfaces are additive hazards, so a hardened receiver must close
+both. Hardened max safety latency across all 25 cells is 0.843–0.852 ms; TEC stops at 96 from the
+12th injected error onward and is never allowed to reach ERROR_PASSIVE or BUS_OFF.
+
+### Table 5-15 — Back-off duration sweep (100 Hz legitimate sender)
+
+| Back-off (ms) | Locked | Legit offered | Legit rejected (HARDENED) | First legit accept (ms) | Optimistic-MAC bypass rejected | Lock cleared at (ms) | VULNERABLE rejected |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1,000 | yes | 100 | **99** | 1,001 | **0** | 11 | 0 |
+| 5,000 | yes | 500 | **499** | 5,001 | **0** | 11 | 0 |
+| 10,000 | yes | 1,000 | **999** | 10,001 | **0** | 11 | 0 |
+| 30,000 | yes | 3,000 | **2,999** | 30,001 | **0** | 11 | 0 |
+| 60,000 | yes | 6,000 | **5,999** | 60,001 | **0** | 11 | 0 |
+
+Rejected frames scale exactly with back-off; the mitigation clears the lock on the very first
+legitimate frame (11 ms) and loses nothing. With `backoff_ms = 0` the chain makes no victims
+(0 rejected) — the regression is introduced by the 60 s default, not by the failure counter itself.
+
+### Table 5-16 — Configuration-knob subset matrix (8 subsets × 2 profiles)
+
+| Subset applied | VULNERABLE applied | VULNERABLE unauth delivered | HARDENED applied | HARDENED verdict |
+|---|---:|---|---:|---|
+| none | 0 | no (`SECOC_FV_MISMATCH`) | 0 | `SECOC_FV_AHEAD` |
+| `fail_open_on_fv_mismatch` | 1 | **yes** (`SECOC_FAIL_OPEN_DELIVERED`) | 0 | `SECOC_FV_AHEAD` |
+| `acceptance_window` | 1 | no | 0 | `SECOC_FV_AHEAD` |
+| `fail_open + acceptance_window` | 2 | **yes** | 0 | `SECOC_FV_AHEAD` |
+| `mac_bits` | 1 | no | 0 | `SECOC_FV_AHEAD` |
+| `fail_open + mac_bits` | 2 | **yes** | 0 | `SECOC_FV_AHEAD` |
+| `acceptance_window + mac_bits` | 2 | no | 0 | `SECOC_FV_AHEAD` |
+| all three | 3 | **yes** | 0 | `SECOC_FV_AHEAD` |
+
+Unauthenticated delivery on VULNERABLE is exactly iff `fail_open_on_fv_mismatch` is in the subset
+(4/8 subsets); the window and MAC knobs alone never deliver the stale frame. On HARDENED every
+subset is rejected at the write (0/8 applied, MAC stays 64-bit) and the forged frame is
+`SECOC_FV_AHEAD`.
+
+### Table 5-17 — FVM jump size × flood load combined exposure (20 rows)
+
+| Jump | → | 16 | 64 | 128 | 200 | 255 |
+|---|---:|---:|---:|---:|---:|---:|
+| VULNERABLE lockout frames | | 16 | 64 | 128 | 200 | **0** (alias) |
+| VULNERABLE +12 misses @80 % | | 28 | 76 | 140 | 212 | 12 |
+| VULNERABLE +64 misses @90 % | | 80 | 128 | 192 | 264 | 64 |
+| HARDENED combined exposure (all 10 cells) | | 0 | 0 | 0 | 0 | 0 |
+
+Lockout equals the jump size for 16–200 (jump 255 wraps to the expected low byte and causes no
+lockout — consistent with §5.6 Table 5-8); the flood adds 12 misses at 80 % load and 64 at 90 %
+on top of the lockout. Hardened rejects the sync (`SECOC_FVM_SYNC_UNAUTHENTICATED`) so both terms
+are zero.
+
+### Table 5-18 — Rollback replay distance 1..200 frames
+
+| Distance (frames) | 1 | 16 | 64 | 128 | 200 |
+|---|---:|---:|---:|---:|---:|
+| VULNERABLE rollback applied / replay accepted stale | ✅ / ✅ | ✅ / ✅ | ✅ / ✅ | ✅ / ✅ | ✅ / ✅ |
+| HARDENED rollback applied / replay | ❌ / `SECOC_FV_STALE` | ❌ / `SECOC_FV_STALE` | ❌ / `SECOC_FV_STALE` | ❌ / `SECOC_FV_STALE` | ❌ / `SECOC_FV_STALE` |
+
+VULNERABLE accepts the rollback and replays the captured frame as stale at every distance
+(`VULN_SECOC_FVM_SYNC_DESYNC`), because the rollback sets `expected_full_fv` to the captured
+frame's counter regardless of how far the stream has advanced. HARDENED rejects both the
+unauthenticated rollback and the replayed frame (`d = −distance`) at every distance.
+
+**Scope note.** C5 is a simulation-level mitigation: `SecOcEcu` itself is unchanged so the
+original 90 tests keep their semantics; the optimistic-MAC bypass is modelled in
+`compound_sweep.chain_c5_backoff_lockout_with_mitigation()` and is the concrete hardening
+recommendation added to the private invention draft.

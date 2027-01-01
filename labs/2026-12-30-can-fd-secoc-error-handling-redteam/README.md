@@ -52,6 +52,10 @@
 * **`cansecoc/runner.py`** — isolated per-attack suite A1–A6.
 * **`cansecoc/detector.py`** — 21-rule IDS over `EcuEvent` telemetry.
 * **`cansecoc/sweep.py`** — 11 sweeps (100 rows) + pure-Python latency benchmarks.
+* **`cansecoc/compound_sweep.py`** — compound multi-step chains C1–C6 + 6 deeper grids
+  (107 rows; added 2027-01-01): FVM desync→rollback→replay, WeepingCAN→PDoS,
+  fail-open config→MAC brute force, FVM jump→flood amplification, back-off lockout DoS
+  (+ optimistic-MAC bypass mitigation), fail-open→stale replay.
 * **`run_lab.py` / `detect.py`** — CLI demos and IDS exit-code check.
 
 ### Configuration fingerprints (what the configuration-aware red teamer reads first)
@@ -87,7 +91,7 @@ A2 isolated: accepted at 7,606 guesses (expected 2¹⁶/2 = 32,768); hardened 4 
 
 | Metric | Result |
 |---|---|
-| Tests | ✅ **90 tests OK** (`test_bus_secoc` 38 · `test_fuzzer_runner` 23 · `test_detector` 15 · `test_sweep` 14) |
+| Tests | ✅ **106 tests OK** (`test_bus_secoc` 38 · `test_fuzzer_runner` 23 · `test_detector` 15 · `test_sweep` 14 · `test_compound_sweep` 16) |
 | Stateful fuzzer (configuration-aware) | **6/6 vulns in 53 probes** (probes #4, #5, #7, #50, #51, #53); HARDENED **0/6**, 29 blocked events |
 | Random fuzzer (blind) | **1.60/6** avg over 10 seeds × 600 probes = 6,000 probes (per-seed `[1,3,2,1,1,1,2,1,2,2]`); per-vuln A1 1/10 · A2 0/10 · A3 10/10 · A4 0/10 · A5 0/10 · A6 5/10; HARDENED 0/6 over 3 seeds |
 | 30-seed random reference | 1.57/6 avg (A1 1/30 · A3 30/30 · A6 16/30) · none of A2/A4/A5 ever found blindly |
@@ -113,6 +117,25 @@ A2 isolated: accepted at 7,606 guesses (expected 2¹⁶/2 = 32,768); hardened 4 
 | `verify_capacity` (verify_us 100–600 × load 70–95 %) | 20 | Critical bus load = frame_time/verify_us: 3.28 (100 µs), 1.64 (200 µs), **0.82 (400 µs)**, 0.55 (600 µs). 100 µs: 0 misses all loads; 400 µs: saturated ≥ 0.85 (62–66 misses); 600 µs: 99 misses at all loads |
 | `queue_capacity` (2..32 @85/90 %) | 10 | Larger queue makes it worse: cap 2 → 65–67 misses (max 1.33 ms) · cap 8 → 64–66 (3.73 ms) · cap 16 → 94–97 (6.93 ms) · cap 32 → 94–97 (13.33 ms) — bufferbloat past the 5 ms deadline |
 | `config_failopen` (7 mutations) | 7 | Vulnerable applies all 7 config writes (digest changes for 2); hardened rejects all 7 `SECOC_CONFIG_TAMPER_REJECTED`. `fail_open_on_fv_mismatch` → vulnerable delivers unauthenticated `55aa55aa01000001`, hardened `SECOC_FV_STALE` |
+
+### Compound chains & deeper grids (`cansecoc/compound_sweep.py` — 2027-01-01)
+
+| Chain | Steps | VULNERABLE | HARDENED | Key finding |
+|---|---|---:|---|---|
+| **C1** FVM desync → rollback → truncated-FV replay | 3 | ✅ 128-frame lockout, rollback sync applied, replay **accepted stale** (`SECOC_OK`, `VULN_SECOC_FVM_SYNC_DESYNC`) | ❌ sync `SECOC_FVM_SYNC_UNAUTHENTICATED`, 0 lockout frames, replay `SECOC_FV_STALE` | A single unauth sync pair (jump +128, rollback) turns a genuine captured frame into an accepted replay |
+| **C2** WeepingCAN escalation → verify-queue PDoS | 2 | ✅ 16 errors → ERROR_PASSIVE (TEC 128) + 64/100 flood misses | ❌ early guard @12 (TEC 96, protected-silent), 0 bus-off, 0/100 misses | Error-handling and timing surfaces compound: fault precedence degrades the receiver before the flood starts |
+| **C3** fail-open config → unauth delivery → MAC brute force | 3 | ✅ 3 config writes applied, fail-open delivers unauthenticated `55aa55aa01000001`, 16-bit MAC brute-forced at guess **7,606** | ❌ 3 × `SECOC_CONFIG_TAMPER_REJECTED`, forged frame `SECOC_FV_AHEAD`, brute force locked on attempt **4** (`SECOC_VERIFY_LOCKED`) | Config-write surface feeds the authenticator surface — one write removes both MAC and freshness protection |
+| **C4** FVM jump → lockout amplification under flood | 3 | ✅ lockout 128 + 64 misses = **192** safety-period exposure | ❌ 0 lockout + 0 misses = **0** | Sync lockout and flood starvation add linearly (0.80 load: 128 + 12 = 140) |
+| **C5** back-off lockout weaponised against legit sender | 2 | ❌ no lockout (0 rejected) | ⚠️ **5999 / 6000 legit frames rejected** for 60 s after 4 invalid-MAC probes | **Residual availability risk of the hardened back-off**: mitigation = optimistic-MAC bypass (while locked still verify MAC; valid MAC clears lock) → **0 rejected**, cleared at 11 ms |
+| **C6** fail-open config → stale replay unauth delivered | 2 | ✅ mutation applied → stale replay (`fv_delta = 245`) `SECOC_FAIL_OPEN_DELIVERED` | ❌ `SECOC_CONFIG_TAMPER_REJECTED` → `SECOC_FV_STALE` | Only the fail-open knob is needed; window widening is not required |
+
+| Grid | Rows | Highlights |
+|---|---:|---|
+| `weeping_flood_grid` (errors 0/8/12/16/32 × load 75–95 %) | 50 | VULNERABLE: ERROR_PASSIVE @16, BUS_OFF @32; flood misses 0 @75 % → **12 @80 % → 66 @85 % → 64 @90 % → 62 @95 %** independent of error count. HARDENED: 0 misses at all 25 cells, early guard @12 for ≥12 errors, max latency 0.843–0.852 ms |
+| `lockout_duration` (1–60 s) | 5 | Hardened legit frames rejected = back-off/10 ms − 1 (99 / 499 / 999 / 2999 / 5999 at 100 Hz); first accept at back-off + 1 ms; optimistic-MAC bypass 0 rejected at every back-off; vulnerable 0 rejected |
+| `config_subsets` (3 knobs, 8 subsets × 2 profiles) | 16 | VULNERABLE unauthenticated delivery **iff `fail_open_on_fv_mismatch` ∈ subset** (4/8 subsets; window/mac knobs alone do not deliver the stale frame); HARDENED 0/8 applied, all `SECOC_FV_AHEAD` |
+| `fvm_jump_flood` (jump 16–255 × load 80/90 %) | 20 | VULNERABLE lockout = jump for 16/64/128/200; **jump 255 aliases → 0 lockout**; combined exposure 28–264. HARDENED 0 at all 10 cells |
+| `rollback_replay_distance` (1–200 frames) | 10 | VULNERABLE rollback + stale replay accepted at every distance (`VULN_SECOC_FVM_SYNC_DESYNC`); HARDENED `SECOC_FV_STALE` at every distance |
 
 ## IDS Rules (21)
 
@@ -170,12 +193,14 @@ labs/2026-12-30-can-fd-secoc-error-handling-redteam/
 │   ├── fuzzer.py            ← random vs configuration-aware stateful fuzzer, benign traffic
 │   ├── runner.py            ← isolated per-attack suite A1–A6
 │   ├── detector.py          ← 21-rule IDS
-│   └── sweep.py             ← 11 sweeps (100 rows) + latency benchmarks
+│   ├── sweep.py             ← 11 sweeps (100 rows) + latency benchmarks
+│   └── compound_sweep.py    ← chains C1–C6 + 6 grids (107 rows, 2027-01-01)
 └── tests/
     ├── test_bus_secoc.py    ← 38 tests (timing, MAC/FV primitives, vulnerable/hardened ECU, CAN error handling)
     ├── test_fuzzer_runner.py← 23 tests (stateful vs random, attack suite, benign)
     ├── test_detector.py     ← 15 tests (21-rule coverage, synthetic rules, detect.py CLI exit codes)
-    └── test_sweep.py        ← 14 tests (all sweeps & benchmark invariants)
+    ├── test_sweep.py        ← 14 tests (all sweeps & benchmark invariants)
+    └── test_compound_sweep.py ← 16 tests (C1–C6 chains + grids)
 ```
 
 ## How to Run
@@ -186,7 +211,7 @@ python3 run_lab.py                                # full demo (stdlib only, no p
 python3 detect.py attack                          # vulnerable trace → 98 alerts / 18 rules, exit 2
 python3 detect.py hardened                        # hardened trace   → 13 alerts / 10 rules, exit 2
 python3 detect.py benign                          # benign trace     → 0 alerts, exit 0
-python3 -m unittest discover -s tests -v          # 90 tests
+python3 -m unittest discover -s tests -v          # 106 tests
 ```
 
 Requires Python ≥ 3.10. Everything is in-process: no CAN adapter, no vehicle, no external services.
