@@ -6,7 +6,7 @@
 **Target venues:** ESCAR Europe · AutoSec (ACM Workshop on Automotive and Autonomous Vehicle Security) · IEEE VNC
 
 **Companion artifact:** [`labs/2026-12-19-pqc-uds-0x29-hybrid/`](../../labs/2026-12-19-pqc-uds-0x29-hybrid/)
-(`python3 -m unittest discover -s tests` → **246 tests OK** (212 from 2026-12-19 + 34 sweep tests from 2026-12-20) · 6 attack PoCs · 10-rule UDS PQC IDS · `python3 -m pqcuds.sweep`) · extensions: [`2026-12-22-pqc-secoc-ota-hybrid`](../../labs/2026-12-22-pqc-secoc-ota-hybrid/) · [`2026-12-25-pqc-v2x-1609-2-bsm-hybrid`](../../labs/2026-12-25-pqc-v2x-1609-2-bsm-hybrid/) · [`2026-12-28-pqc-digital-key-ble-uwb-hybrid`](../../labs/2026-12-28-pqc-digital-key-ble-uwb-hybrid/) · [`2026-12-31-pqc-secure-boot-hsm-hybrid`](../../labs/2026-12-31-pqc-secure-boot-hsm-hybrid/) (**109 tests OK**)
+(`python3 -m unittest discover -s tests` → **246 tests OK** (212 from 2026-12-19 + 34 sweep tests from 2026-12-20) · 6 attack PoCs · 10-rule UDS PQC IDS · `python3 -m pqcuds.sweep`) · extensions: [`2026-12-22-pqc-secoc-ota-hybrid`](../../labs/2026-12-22-pqc-secoc-ota-hybrid/) · [`2026-12-25-pqc-v2x-1609-2-bsm-hybrid`](../../labs/2026-12-25-pqc-v2x-1609-2-bsm-hybrid/) · [`2026-12-28-pqc-digital-key-ble-uwb-hybrid`](../../labs/2026-12-28-pqc-digital-key-ble-uwb-hybrid/) · [`2026-12-31-pqc-secure-boot-hsm-hybrid`](../../labs/2026-12-31-pqc-secure-boot-hsm-hybrid/) (**122 tests OK** = 109 + 13 compound)
 
 ---
 
@@ -47,11 +47,27 @@ expands.)*
 | 3 (ext) | OTA Composite Dual-Signature & Hybrid SecOC Key Distribution — Lin et al. (USENIX VehicleSec '26) comparison, ECDSA pre-check fast-fail, Table 7–8 benchmarks | [`02-ota-and-secoc-architecture.md`](02-ota-and-secoc-architecture.md) | ✅ drafted 2026-12-22 |
 | 4 (ext) | Post-Quantum Hybrid V2X (IEEE 1609.2 / 5G NR-V2X PC5) — NDSS'24 / `arXiv:2612.33376` comparison, criticality-gated adaptive hybrid (`HYBRID-ADAPTIVE-FNDSA`), Table 9 density sweep, §4.4 parameter sweeps (Tables 10–14: bandwidth, PER, verification budget, criticality ratio, cert rotation) | [`03-v2x-1609-2-adaptive-hybrid.md`](03-v2x-1609-2-adaptive-hybrid.md) | ✅ drafted 2026-12-25 · §4.4 sweeps added 2026-12-27 |
 | 5 (ext) | Post-Quantum Digital Key (CCC Digital Key 3.x/4.x · BLE/UWB hybrid) — Ghost Peak / UWB-SV / NCC BLE relay / CCC PQC profile comparison, `DKEY-HYBRID-v1` protocol, 6 attack PoCs (downgrade, UWB distance reduction, BLE MTU/fragment DoS, revoked re-shared key, unbound-KEX MITM, cross-session STS replay), 16-rule IDS, Tables 15–20 (transport, loss, attacks, sweeps, crypto benchmarks); §5.12 compound chains C1–C6, 75-cell BLE loss grid, 1..20 partial-round UWB sweep (Tables 21–23, 2026-12-30) | [`04-digital-key-ble-uwb-hybrid.md`](04-digital-key-ble-uwb-hybrid.md) | ✅ drafted 2026-12-28 · §5.12 added 2026-12-30 |
-| 6 (ext) | **PQC Hybrid ECU Secure Boot & Hardware Root-of-Trust** (LMS/XMSS · ML-DSA-44/65 · ECDSA P-256) — SP 800-208 / FIPS 204 / IR 8547 / wolfBoot SSE26-093 / AURIX measurements comparison, 60-byte bound manifest, 12 hardened checks, 6 attacks / 8 probes (downgrade, writable-floor rollback, unbound manifest + tail append, boot-budget verify-flood DoS, HBS leaf-index reuse forgery, A/B fallback rollback), 18-rule IDS, image-size/accel/chain-depth/HBS/DoS sweeps (Tables 24–32, 2026-12-31) | [`05-pqc-secure-boot-hsm-hybrid.md`](05-pqc-secure-boot-hsm-hybrid.md) | ✅ drafted 2026-12-31 |
+| 6 (ext) | **PQC Hybrid ECU Secure Boot & Hardware Root-of-Trust** (LMS/XMSS · ML-DSA-44/65 · ECDSA P-256) — SP 800-208 / FIPS 204 / IR 8547 / wolfBoot SSE26-093 / AURIX measurements comparison, 60-byte bound manifest, 12 hardened checks, 6 attacks / 8 probes (downgrade, writable-floor rollback, unbound manifest + tail append, boot-budget verify-flood DoS, HBS leaf-index reuse forgery, A/B fallback rollback), 18-rule IDS, image-size/accel/chain-depth/HBS/DoS sweeps (Tables 24–32, 2026-12-31); §6.8 compound chains C1–C6 + accel×size/retry×budget/HBS grids (140 rows, Tables 33–36, 2027-01-02) | [`05-pqc-secure-boot-hsm-hybrid.md`](05-pqc-secure-boot-hsm-hybrid.md) | ✅ drafted 2026-12-31 · §6.8 added 2027-01-02 |
 
 ---
 
 ## Contribution log
+
+* **2027-01-02** — §6.8 added: `sboot/compound_sweep.py` + `tests/test_compound_sweep.py`
+  (109 → **122 tests OK**, +13): six multi-step compound chains C1–C6 — downgrade→512 B
+  tail (V step 2 boots 66,048 B; H `SUITE_DOWNGRADE_REJECTED`), writable-floor rollback→
+  trial health-fail→fallback below floor (V svn 11 < 13; H `ANTI_ROLLBACK_REJECTED`),
+  verify-flood→retry to unbound identity-swapped manifest (V step 1 123.3 ms
+  `BOOT_BUDGET_EXCEEDED`, step 2 boots slot 1 in 35.198 ms; H 2.05 ms fast-fail,
+  `CLASSICAL_SIG_INVALID`), HBS leaf reuse→forged svn 10 below floor (H `HBS_INDEX_REUSED`),
+  60 kB manifest DoS→tail (V 123.3 ms + 512 B tail; H `MANIFEST_TOO_LARGE` /
+  `MANIFEST_LENGTH_MISMATCH`), classical downgrade+rollback+fallback (H
+  `SUITE_DOWNGRADE_REJECTED`): VULNERABLE 6/6 → HARDENED 6/6 blocked. Grids / 140 rows:
+  G1 accel ×1–×64 × 5 sizes × D44/D65 (70; ×64 D44 4 MiB 6.26 ms, 100 ms ceiling 76.19 MiB),
+  G2 retries 1–8 × budget 30–150 ms × profile (40; legacy 20.55 ms/attempt, 100 ms broken
+  from 6 retries; hardened 2.05 ms/1 attempt always), G3 HBS height 5–25 × w 4/8/16 × 2
+  engines (30; w=16 = 622,592 hash calls → 181.1 ms HSM / 3,320 ms SW, breaks budget; all
+  fit 8 KiB). Existing A1–A6 8/8 and B1–B8 8/8 regression-checked. Tables 33–36.
 
 * **2026-12-31** — §6 added: [`05-pqc-secure-boot-hsm-hybrid.md`](05-pqc-secure-boot-hsm-hybrid.md)
   paired with `labs/2026-12-31-pqc-secure-boot-hsm-hybrid` (**109 tests OK**; real FIPS 204

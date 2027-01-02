@@ -1,6 +1,6 @@
 # §6 Extension: Post-Quantum Hybrid ECU Secure Boot & Hardware Root-of-Trust (LMS/XMSS · ML-DSA-44/65 · ECDSA P-256)
 
-**Added:** 2026-12-31 · **Companion artifact:** [`labs/2026-12-31-pqc-secure-boot-hsm-hybrid/`](../../labs/2026-12-31-pqc-secure-boot-hsm-hybrid/) (`109 tests OK` · 6 scenarios / 8 probes: VULNERABLE 8/8 succeed → HARDENED 8/8 blocked · benign 8/8 · 18-rule IDS · 8 sweeps + real FIPS 204 micro-benchmark)
+**Added:** 2026-12-31 · **Companion artifact:** [`labs/2026-12-31-pqc-secure-boot-hsm-hybrid/`](../../labs/2026-12-31-pqc-secure-boot-hsm-hybrid/) (`109 tests OK` · 6 scenarios / 8 probes: VULNERABLE 8/8 succeed → HARDENED 8/8 blocked · benign 8/8 · 18-rule IDS · 8 sweeps + real FIPS 204 micro-benchmark · **2027-01-02 refinement: 122 tests OK** = 109 + 13 compound/grid tests — §6.8 chains C1–C6 + 3 grids / 140 rows)
 
 ## 6.1 Motivation & Prior Work Comparison
 
@@ -319,6 +319,81 @@ verification ≈ ECDSA verify + ML-DSA verify (0.084 + 0.125 ≈ 0.21 ms).
   advances only on confirm, bounded attempts, fallback floor), not cycle-accurate.
 * No real ECU, ROM, OTP fuse or OEM key material is used; all keys are generated per
   process (FIPS 204 / FIPS 186-5 via `cryptography`).
+
+## 6.8 Compound Multi-Step Chains C1–C6 and Deeper Grids (2027-01-02 Refinement)
+
+Added `sboot/compound_sweep.py` + `tests/test_compound_sweep.py`: **109 → 122 tests OK (+13)**.
+Existing attack (A1–A6, 8 probes: VULNERABLE 8/8 → HARDENED 8/8) and benign (B1–B8) suites
+are unchanged and re-verified as a regression check.
+
+Six **chained, multi-step campaigns** combine the single surfaces (suite downgrade, rollback,
+tail injection, verify-flood DoS, stateful HBS leaf-index reuse, A/B fallback). Each chain
+runs the same artifacts against VULNERABLE and HARDENED bootloaders; a rejected step ends
+the campaign early (fail-closed).
+
+### Table 33 — Compound chains C1–C6 (VULNERABLE vs. HARDENED)
+
+| Chain | Composition | VULNERABLE outcome | HARDENED outcome |
+|---|---|---|---|
+| **C1** | suite downgrade → 512 B unsigned tail | step 1 classical boot 2.348 ms; step 2 boots 66,048 B (64 KiB + **512 B tail**) | blocked at step 1 `SUITE_DOWNGRADE_REJECTED` (0.05 ms) |
+| **C2** | writable-floor rollback → trial health-fail 2/2 → A/B fallback | step 1 boots v11 below OTP floor 13 (14.648 ms); step 2 fallback boots v11 **svn 11 < floor 13** (29.296 ms, slot 0) | blocked at step 1 `ANTI_ROLLBACK_REJECTED` (14.648 ms) |
+| **C3** | verify-flood (bad-ECDSA D65) → retry to unbound identity-swapped manifest | step 1 6 retries **123.3 ms `BOOT_BUDGET_EXCEEDED`** (`dos_hit`); step 2 attempt 2 boots slot 1 image (target ECU9 / hw 7 / slot 0) in **35.198 ms** | step 1 fast-fail **2.05 ms**, 1 attempt, `CLASSICAL_SIG_INVALID`; step 2 blocked (SAFE_STATE) |
+| **C4** | HBS leaf-42 reuse → forged rollback + writable-floor rewrite | step 1 forged manifest (svn 12) boots 1.612 ms; step 2 forged **svn 10 < floor 12** boots attacker image | blocked at step 1 `HBS_INDEX_REUSED` (1.612 ms) |
+| **C5** | 60 kB oversized manifest DoS → length-unbound 512 B tail | step 1 6 retries **123.3 ms `BOOT_BUDGET_EXCEEDED`**; step 2 hybrid D44 + **512 B tail** boots 66,048 B (14.648 ms) | step 1 `MANIFEST_TOO_LARGE` (0.00 ms); step 2 `MANIFEST_LENGTH_MISMATCH` |
+| **C6** | classical downgrade + rollback + A/B fallback | step 1 classical v11 boots (2.348 ms); step 2 health-fail 2/2 → fallback boots **classical v11 svn 11 < floor 12** (4.696 ms) | blocked at step 1 `SUITE_DOWNGRADE_REJECTED` (0.05 ms) |
+
+**Result: VULNERABLE 6/6 chains achieve their goal → HARDENED 6/6 blocked** (every chain
+stops at its first rejected step).
+
+### Table 34 — Grid G1: acceleration × image size × hybrid suite (70 rows)
+
+| Accel ×base | Suite | 64 KiB | 1,536 KiB | 4,096 KiB | Max image in 100 ms |
+|---|---|---|---|---|---|
+| ×1 | D44 | 53.411 ms | 179.022 ms | 397.475 ms | 0.62 MiB |
+| ×1 | D65 | 73.911 ms | 199.522 ms | 417.975 ms | 0.38 MiB |
+| ×8 | D44 | 6.720 ms | 22.422 ms | 49.728 ms | 9.02 MiB |
+| ×8 | D65 | 9.283 ms | 24.984 ms | 52.291 ms | 8.77 MiB |
+| ×64 | D44 | 0.884 ms | 2.846 ms | 6.260 ms | 76.19 MiB |
+| ×64 | D65 | 1.204 ms | 3.167 ms | 6.580 ms | 75.94 MiB |
+
+At ×1 (SW_NOACCEL) only 64 KiB hybrid fits the 100 ms budget; ×8 fits all sizes ≤ 4 MiB;
+×64 raises the D44 100 ms ceiling to 76.19 MiB. Hash share exceeds verify time above ≈ 64 KiB
+at ×1 (349.5 ms hash vs 47.9 ms verify at 4 MiB).
+
+### Table 35 — Grid G2: verify-retry bursts × boot budget × profile (40 rows, real `boot()` calls)
+
+| Budget | Retries | VULNERABLE | HARDENED (all retries) |
+|---|---|---|---|
+| 30 ms | 2 | 41.1 ms `BOOT_BUDGET_EXCEEDED` | 2.05 ms, 1 attempt, `CLASSICAL_SIG_INVALID`, within budget |
+| 30 ms | 6 | 123.3 ms `BOOT_BUDGET_EXCEEDED` | 2.05 ms, 1 attempt, within budget |
+| 50 ms | 6 | 123.3 ms `BOOT_BUDGET_EXCEEDED` | 2.05 ms, 1 attempt, within budget |
+| 100 ms | 2 / 4 | 41.1 / 82.2 ms `CLASSICAL_SIG_INVALID` (within budget) | 2.05 ms, 1 attempt, within budget |
+| 100 ms | 6 / 8 | **123.3 / 164.4 ms `BOOT_BUDGET_EXCEEDED`** | 2.05 ms, 1 attempt, within budget |
+| 150 ms | 6 | 123.3 ms `CLASSICAL_SIG_INVALID` (within budget) | 2.05 ms, 1 attempt, within budget |
+
+Legacy latency scales linearly at 20.55 ms/attempt (ML-DSA-65 18.5 + ECDSA 2.0 + parse 0.05);
+it exceeds a 100 ms budget from 6 retries and 30 ms from 2 retries. Hardened ECDSA fast-fail
+holds every cell at **2.05 ms, 1 attempt** regardless of the retry knob.
+
+### Table 36 — Grid G3: HBS (LM-OTS) tree height × Winternitz w — size vs. verify time (30 rows)
+
+| Height | w | LM-OTS chains p | Signature B | Hash calls | SW_NOACCEL ms | HSM_SHA_ECC ms | Fits 64 KiB in 100 ms | Fits 8 KiB header |
+|---|---|---|---|---|---|---|---|---|
+| 10 | 4 | 67 | 2,508 | 512 | 2.731 | 0.149 | ✔ | ✔ |
+| 10 | 8 | 34 | 1,452 | 4,345 | 23.173 | 1.264 | ✔ | ✔ |
+| 10 | 16 | 19 | 972 | 622,592 | 3,320.491 | **181.118** | ✘ | ✔ |
+| 20 | 4 | 67 | 2,828 | 522 | 2.784 | 0.152 | ✔ | ✔ |
+| 20 | 8 | 34 | 1,772 | 4,355 | 23.227 | 1.267 | ✔ | ✔ |
+| 20 | 16 | 19 | 1,292 | 622,602 | 3,320.544 | **181.121** | ✘ | ✔ |
+| 25 | 4 | 67 | 2,988 | 527 | 2.811 | 0.153 | ✔ | ✔ |
+| 25 | 8 | 34 | 1,932 | 4,360 | 23.253 | 1.268 | ✔ | ✔ |
+| 25 | 16 | 19 | 1,452 | 622,607 | 3,320.571 | **181.122** | ✘ | ✔ |
+
+Winternitz w=8 is the sweet spot (1.45–1.93 kB signature, 1.26–1.27 ms on the HSM engine);
+w=4 halves verify cost but inflates the signature to 2.5–3.0 kB; w=16 shrinks the signature
+below 1.5 kB but explodes hash calls to 622,592 (181 ms on HSM_SHA_ECC, 3.32 s on
+SW_NOACCEL), breaking the 100 ms budget at every height. All grid parameter sets fit the
+8 KiB manifest header bound.
 
 ## References
 
